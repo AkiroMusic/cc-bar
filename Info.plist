@@ -25,11 +25,11 @@
     <key>LSMultipleInstancesProhibited</key>
     <true/>
     <key>SUFeedURL</key>
-    <string>https://github.com/nanvon/cc-bar/releases/latest/download/appcast.xml</string>
+    <string>https://github.com/AkiroMusic/cc-bar/releases/latest/download/appcast.xml</string>
     <key>SUPublicEDKey</key>
     <string>$(SPARKLE_PUBLIC_ED_KEY)</string>
     <key>SUEnableAutomaticChecks</key>
-    <true/>
+    <false/>
     <key>SUScheduledCheckInterval</key>
     <integer>86400</integer>
     <key>SUAllowsAutomaticUpdates</key>

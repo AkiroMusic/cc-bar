@@ -420,10 +420,11 @@ final class SettingsStore {
     }
 
     /// Sparkle 管理检查偏好；旧版开关只作为首次迁移的兜底，保留用户关闭的选择。
+    /// 三者都缺省时读 Info.plist 的 `SUEnableAutomaticChecks`，让构建能声明自己的默认值。
     var autoCheckForUpdates: Bool {
         defaults.object(forKey: "SUEnableAutomaticChecks") as? Bool
             ?? defaults.object(forKey: Keys.autoCheckForUpdates) as? Bool
-            ?? true
+            ?? (Bundle.main.object(forInfoDictionaryKey: "SUEnableAutomaticChecks") as? Bool ?? true)
     }
 
     /// 详细日志(默认关)。打开后 `AppLog` 的 debug 级别才落盘,排查完建议关掉。
