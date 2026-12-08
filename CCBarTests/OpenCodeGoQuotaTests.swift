@@ -427,7 +427,7 @@ final class OpenCodeGoQuotaTests: XCTestCase {
         let result = OpenCodeGoModelsClient.parse(data: Data(modelsFixture.utf8))
         let models = try XCTUnwrap(try? result.get())
         let rows = models.map { CatalogRowModel(go: $0, tier: .go) }
-        let sorted = CatalogRanking.rows(models: rows, sort: .outputValue)
+        let sorted = CatalogRanking.rows(models: rows, sort: .outputValue, cacheHitRate: CatalogCacheAssumption.publicAverage)
 
         // 输出口径：iceman 完全免费（+∞）最前；deepseek 输出价 $0.6/M 最贵，排最后。
         XCTAssertEqual(sorted.first?.displayName, "Iceman Contributor Free")
@@ -444,12 +444,13 @@ final class OpenCodeGoQuotaTests: XCTestCase {
         XCTAssertEqual(blended, 0.2625, accuracy: 0.0001)
 
         let row = CatalogRowModel(go: deepseek, tier: .go)
-        let power = try XCTUnwrap(CatalogSort.blendedValue.value(for: row))
+        let power = try XCTUnwrap(CatalogSort.blendedValue.value(for: row, cacheHitRate: CatalogCacheAssumption.publicAverage))
         XCTAssertEqual(power, 1_000_000 / 0.2625, accuracy: 1)
     }
 
-    func testBlendedIsDefaultFirstCase() {
-        XCTAssertEqual(CatalogSort.allCases.first, .blendedValue)
+    func testCodingValueIsDefaultFirstCase() {
+        // 默认口径从 Chat 改为 Coding 是有意的产品变更：代码对话绝大多数输入来自缓存。
+        XCTAssertEqual(CatalogSort.allCases.first, .codingValue)
     }
 
     func testSpecialModelsAreNotRanked() throws {
@@ -468,7 +469,7 @@ final class OpenCodeGoQuotaTests: XCTestCase {
 
         // 输出价 0 时按输入价 0.042 计算购买力，而不是当成免费。
         let row = CatalogRowModel(go: jev, tier: .go)
-        let power = try XCTUnwrap(CatalogSort.outputValue.value(for: row))
+        let power = try XCTUnwrap(CatalogSort.outputValue.value(for: row, cacheHitRate: CatalogCacheAssumption.publicAverage))
         XCTAssertTrue(power.isFinite, "输出不单独收费时不应返回 +∞")
         XCTAssertEqual(power, 1_000_000 / 0.042, accuracy: 1)
     }
@@ -478,15 +479,15 @@ final class OpenCodeGoQuotaTests: XCTestCase {
     /// 只有输出价明确为 0（不单独收输出费）才回退。
     func testOutputPowerIsUnrankedWhenOutputPriceIsMissing() {
         let missingOutput = Self.catalogRow(input: 1, output: nil)
-        XCTAssertNil(CatalogSort.outputValue.value(for: missingOutput),
+        XCTAssertNil(CatalogSort.outputValue.value(for: missingOutput, cacheHitRate: CatalogCacheAssumption.publicAverage),
                      "未标注输出价时不应凭空给出输出购买力")
 
         let zeroOutput = Self.catalogRow(input: 1, output: 0)
-        let power = CatalogSort.outputValue.value(for: zeroOutput)
+        let power = CatalogSort.outputValue.value(for: zeroOutput, cacheHitRate: CatalogCacheAssumption.publicAverage)
         XCTAssertEqual(power, 1_000_000, "输出价明确为 0 时按输入价回退")
 
         let quoted = Self.catalogRow(input: 1, output: 4)
-        XCTAssertEqual(CatalogSort.outputValue.value(for: quoted), 250_000,
+        XCTAssertEqual(CatalogSort.outputValue.value(for: quoted, cacheHitRate: CatalogCacheAssumption.publicAverage), 250_000,
                        "有输出报价时用自己的价格")
     }
 
@@ -503,7 +504,7 @@ final class OpenCodeGoQuotaTests: XCTestCase {
         // 不完整的价格对购买力为 nil：不排名，也不显示 free。
         let halfQuoted = Self.catalogRow(input: 0, output: nil)
         XCTAssertFalse(halfQuoted.isFree)
-        XCTAssertNil(CatalogSort.blendedValue.value(for: halfQuoted),
+        XCTAssertNil(CatalogSort.blendedValue.value(for: halfQuoted, cacheHitRate: CatalogCacheAssumption.publicAverage),
                      "缺报价的行不应得到 +∞ 购买力")
 
         // 明确为 0 的那一边正常参与加权，不需要特判。
@@ -513,6 +514,284 @@ final class OpenCodeGoQuotaTests: XCTestCase {
             try XCTUnwrap(CatalogSort.blendedUnitPrice(input: 0, output: 4)), 1.0, accuracy: 0.0001)
         XCTAssertEqual(
             try XCTUnwrap(CatalogSort.blendedUnitPrice(input: 2, output: 10)), 4.0, accuracy: 0.0001)
+    }
+
+    // MARK: - Coding 口径（缓存感知）
+
+    /// 默认命中率是产品决定值，不随公开样本漂移。
+    /// 它与统计页 `cacheHitRate` 的分母不同（那里含未缓存 input），不要互相套用。
+    func testCodingAssumptionsAreLockedValues() {
+        XCTAssertEqual(CatalogCacheAssumption.publicAverage, 0.9259)
+        XCTAssertEqual(CatalogCacheAssumption.sliderRange, 0...1)
+        XCTAssertEqual(CatalogCacheAssumption.minimumCachedInputTokens, 1_000_000)
+        XCTAssertEqual(CatalogCacheAssumption.minimumRequests, 50)
+        XCTAssertEqual(CatalogCacheAssumption.windowDays, 30)
+    }
+
+    /// 模型单价：input 3 / cache read 0.3 / cache write 3.75 / output 15。
+    /// - h = 0.9259 → effInput = 0.9259×0.3 + 0.0741×3.75 = 0.555645；
+    ///   unit = 0.75×0.555645 + 0.25×15 = 4.16673375
+    /// - h = 1 → effInput = read，unit = 3.975
+    /// - h = 0 → effInput = write，unit = 6.5625
+    func testCodingUnitPriceUsesCacheReadWriteSplit() throws {
+        let h = CatalogCacheAssumption.publicAverage
+        let unit = try XCTUnwrap(
+            CatalogSort.codingUnitPrice(input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: 15, hitRate: h)
+        )
+        XCTAssertEqual(unit, 4.16673375, accuracy: 0.0000001)
+        XCTAssertEqual(
+            try XCTUnwrap(CatalogSort.codingUnitPrice(input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: 15, hitRate: 1)),
+            3.975,
+            accuracy: 0.0000001
+        )
+        XCTAssertEqual(
+            try XCTUnwrap(CatalogSort.codingUnitPrice(input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: 15, hitRate: 0)),
+            6.5625,
+            accuracy: 0.0000001
+        )
+    }
+
+    /// 纯函数把 h 夹到 0...1，不套用滑杆范围：h = 0 必须真的按全写计价，
+    /// 否则边界用例和「用户明确设 0」都会被静默改写。
+    func testCodingUnitPriceClampsHitRateToUnitInterval() {
+        XCTAssertEqual(
+            CatalogSort.codingUnitPrice(input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: 15, hitRate: -1),
+            CatalogSort.codingUnitPrice(input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: 15, hitRate: 0)
+        )
+        XCTAssertEqual(
+            CatalogSort.codingUnitPrice(input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: 15, hitRate: 5),
+            CatalogSort.codingUnitPrice(input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: 15, hitRate: 1)
+        )
+    }
+
+    /// OpenCode Go 没有 cache write 价：未命中部分按 input 价降级，
+    /// 不能按 0 算（那样会把真实写溢价抹掉）。
+    func testCodingUnitPriceFallsBackToInputWhenCacheWriteIsMissing() throws {
+        let h = CatalogCacheAssumption.publicAverage
+        let unit = try XCTUnwrap(
+            CatalogSort.codingUnitPrice(input: 0.15, cacheRead: 0.003, cacheWrite: nil, output: 0.6, hitRate: h)
+        )
+        // effInput = 0.9259×0.003 + 0.0741×0.15 = 0.0138927；unit = 0.75×effInput + 0.25×0.6
+        XCTAssertEqual(unit, 0.160419525, accuracy: 0.0000001)
+        // 显式给出更高的 cache write 价会算出更高的单价，证明降级分支不是巧合。
+        let withWrite = try XCTUnwrap(
+            CatalogSort.codingUnitPrice(input: 0.15, cacheRead: 0.003, cacheWrite: 0.3, output: 0.6, hitRate: h)
+        )
+        XCTAssertGreaterThan(withWrite, unit)
+    }
+
+    /// 没有缓存报价时，Coding 退化为 Chat：任意 h 都得到 0.75×input + 0.25×output。
+    func testCodingWithoutCacheQuotesMatchesChat() throws {
+        for h in [0.0, 0.42, 1.0] {
+            XCTAssertEqual(
+                try XCTUnwrap(CatalogSort.codingUnitPrice(input: 2, cacheRead: nil, cacheWrite: nil, output: 10, hitRate: h)),
+                4.0,
+                accuracy: 0.0000001
+            )
+        }
+        // 只有 read、没有 write 且 input=2：h=0 时 effInput=2，仍等于 Chat。
+        XCTAssertEqual(
+            try XCTUnwrap(CatalogSort.codingUnitPrice(input: 2, cacheRead: 0.2, cacheWrite: nil, output: 10, hitRate: 0)),
+            4.0,
+            accuracy: 0.0000001
+        )
+    }
+
+    /// read 价缺失时 `effInput = input`，不能把缺失当 0。
+    /// 若把 read 当 0 参与加权，得到的是 2.575 而不是 4.0。
+    func testCodingFallsBackToInputWhenCacheReadIsMissing() throws {
+        let unit = try XCTUnwrap(
+            CatalogSort.codingUnitPrice(input: 2, cacheRead: nil, cacheWrite: 1, output: 10, hitRate: 0.9)
+        )
+        XCTAssertEqual(unit, 4.0, accuracy: 0.0000001, "缺 read 价时不能按 0 计入缓存成本")
+    }
+
+    /// 缺 input 或 output 就是未知，不能当作 0 造出购买力。
+    func testCodingReturnsNilWhenPricesAreIncomplete() {
+        XCTAssertNil(CatalogSort.codingUnitPrice(input: nil, cacheRead: 0.3, cacheWrite: 3.75, output: 15, hitRate: 0.9))
+        XCTAssertNil(CatalogSort.codingUnitPrice(input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: nil, hitRate: 0.9))
+
+        let noOutput = Self.catalogRow(input: 2, output: nil, cacheRead: 0.2, cacheWrite: 2.5)
+        XCTAssertNil(CatalogSort.codingValue.value(for: noOutput, cacheHitRate: 0.9),
+                     "缺输出价的行不参与 Coding 排名")
+    }
+
+    /// 全零价格（cache read / write / output 都是 0）是真正的免费，购买力为 +∞。
+    func testCodingZeroUnitPriceIsFree() {
+        let row = Self.catalogRow(input: 2, output: 0, cacheRead: 0, cacheWrite: 2)
+        XCTAssertEqual(CatalogSort.codingValue.value(for: row, cacheHitRate: 1), .infinity)
+    }
+
+    /// 三口径互不影响：Chat 的 75:25 仍按标价算，Input / Output 口径不变。
+    func testThreeSortModesStayIndependent() throws {
+        let row = Self.catalogRow(input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5)
+        let h = CatalogCacheAssumption.publicAverage
+
+        XCTAssertEqual(
+            try XCTUnwrap(CatalogSort.blendedValue.value(for: row, cacheHitRate: h)),
+            250_000,
+            accuracy: 1
+        )
+        XCTAssertEqual(
+            try XCTUnwrap(CatalogSort.inputValue.value(for: row, cacheHitRate: h)),
+            500_000,
+            accuracy: 1
+        )
+        XCTAssertEqual(
+            try XCTUnwrap(CatalogSort.outputValue.value(for: row, cacheHitRate: h)),
+            100_000,
+            accuracy: 1
+        )
+        // Coding 与 Chat 必须不同：缓存价 0.2/2.5 与 input 2 不同。
+        let coding = try XCTUnwrap(CatalogSort.codingValue.value(for: row, cacheHitRate: h))
+        XCTAssertNotEqual(coding, 250_000)
+    }
+
+    // MARK: - 缓存样本与建议值
+
+    private func conversationBucket(
+        app: UsageApp = .claude,
+        model: String = "claude-sonnet-4-6",
+        day: Date = Date(),
+        read: Int,
+        write: Int,
+        requests: Int = 10
+    ) -> ConversationUsageBucket {
+        ConversationUsageBucket(
+            conversationKey: "\(app.rawValue)-\(model)",
+            app: app,
+            day: day,
+            model: model,
+            speed: .standard,
+            firstAt: day,
+            lastAt: day,
+            inputTokens: 0,
+            outputTokens: 0,
+            cacheReadTokens: read,
+            cacheCreationTokens: write,
+            requestCount: requests,
+            costUSD: 0,
+            inputCostUSD: 0,
+            outputCostUSD: 0,
+            cacheReadCostUSD: 0,
+            cacheCreationCostUSD: 0,
+            hasUnpricedUsage: false
+        )
+    }
+
+    private func conversationInfo(
+        key: String,
+        cacheCreationAvailable: Bool = true
+    ) -> ConversationInfo {
+        ConversationInfo(
+            key: key,
+            conversationID: key,
+            app: .claude,
+            title: nil,
+            projectKey: "p",
+            projectName: "P",
+            projectPath: "/p",
+            projectStatus: .unassigned,
+            projectSource: .unassigned,
+            gitBranch: nil,
+            sourcePaths: [],
+            firstAt: Date(),
+            lastAt: Date(),
+            includesSubtasks: false,
+            cacheCreationAvailable: cacheCreationAvailable
+        )
+    }
+
+    /// 零写守卫按 (app, 模型族) 分组：同一 app 下 Gemini 的 implicit caching 只读不写，
+    /// 不能让它的 read 把 h 推向 1，也不能连带剔除同 app 的 Claude 样本。
+    func testCacheSampleGuardIsPerModelFamilyNotPerApp() throws {
+        let buckets = [
+            conversationBucket(app: .antigravity, model: "gemini-3.1-pro", read: 9_000_000, write: 0),
+            conversationBucket(app: .antigravity, model: "claude-sonnet-4-6", read: 750_000, write: 250_000),
+        ]
+        let sample = CatalogCacheSample.build(
+            buckets: buckets,
+            infos: [],
+            enabledApps: [.antigravity]
+        )
+        XCTAssertEqual(sample.excludedImplicitCachingGroups, 1)
+        XCTAssertEqual(sample.cacheReadTokens, 750_000)
+        XCTAssertEqual(sample.cacheCreationTokens, 250_000)
+        XCTAssertEqual(try XCTUnwrap(sample.hitRate), 0.75, accuracy: 0.0000001)
+    }
+
+    /// 只统计窗口内、已启用数据源的桶；窗口外的旧数据不进入建议值。
+    func testCacheSampleRespectsWindowAndEnabledApps() {
+        let old = Date().addingTimeInterval(-45 * 86_400)
+        let buckets = [
+            conversationBucket(day: Date(), read: 600_000, write: 400_000),
+            conversationBucket(day: old, read: 9_000_000, write: 1_000_000),
+            conversationBucket(app: .codex, model: "gpt-5", day: Date(), read: 500_000, write: 500_000),
+        ]
+        let sample = CatalogCacheSample.build(
+            buckets: buckets,
+            infos: [],
+            enabledApps: [.claude]
+        )
+        XCTAssertEqual(sample.cacheReadTokens, 600_000)
+        XCTAssertEqual(sample.cacheCreationTokens, 400_000)
+    }
+
+    /// 对话档案明确标记「不报缓存写入」时整条跳过，避免 read 被当成全命中。
+    func testCacheSampleSkipsConversationsWithoutCacheCreation() {
+        let bucket = conversationBucket(read: 900_000, write: 100_000)
+        let sample = CatalogCacheSample.build(
+            buckets: [bucket],
+            infos: [conversationInfo(key: bucket.conversationKey, cacheCreationAvailable: false)],
+            enabledApps: [.claude]
+        )
+        XCTAssertEqual(sample, .empty)
+    }
+
+    /// 样本够门槛用本机值；token 不足或请求不足回落公开平均值，并带回落原因。
+    func testHitRateEstimateFallsBackWhenSampleIsSmall() {
+        let enough = CatalogCacheSample(
+            cacheReadTokens: 900_000,
+            cacheCreationTokens: 100_000,
+            requestCount: 60,
+            excludedImplicitCachingGroups: 0
+        )
+        let local = CatalogHitRateEstimate.evaluate(enough)
+        XCTAssertEqual(local.source, .localUsage)
+        XCTAssertEqual(local.rate, 0.9, accuracy: 0.0000001)
+        XCTAssertNil(local.fallbackReason)
+
+        let fewTokens = CatalogCacheSample(
+            cacheReadTokens: 90_000,
+            cacheCreationTokens: 10_000,
+            requestCount: 60,
+            excludedImplicitCachingGroups: 0
+        )
+        let tokensFallback = CatalogHitRateEstimate.evaluate(fewTokens)
+        XCTAssertEqual(tokensFallback.source, .publicAverage)
+        XCTAssertEqual(tokensFallback.rate, CatalogCacheAssumption.publicAverage)
+        XCTAssertEqual(tokensFallback.fallbackReason, .insufficientTokens)
+
+        let fewRequests = CatalogCacheSample(
+            cacheReadTokens: 900_000,
+            cacheCreationTokens: 100_000,
+            requestCount: 3,
+            excludedImplicitCachingGroups: 0
+        )
+        let requestsFallback = CatalogHitRateEstimate.evaluate(fewRequests)
+        XCTAssertEqual(requestsFallback.source, .publicAverage)
+        XCTAssertEqual(requestsFallback.fallbackReason, .insufficientRequests)
+
+        let none = CatalogHitRateEstimate.evaluate(.empty)
+        XCTAssertEqual(none.rate, CatalogCacheAssumption.publicAverage)
+        XCTAssertEqual(none.fallbackReason, .noUsage)
+    }
+
+    /// 模型族取 provider 前缀或首个 `-` 段；同族不同版本共用一个守卫组。
+    func testCacheSampleModelFamilyKey() {
+        XCTAssertEqual(CatalogCacheSample.modelFamily("anthropic/claude-sonnet-4-6"), "anthropic")
+        XCTAssertEqual(CatalogCacheSample.modelFamily("claude-sonnet-4-6"), "claude")
+        XCTAssertEqual(CatalogCacheSample.modelFamily("Claude-Opus-4-6"), "claude")
     }
 
     // MARK: - models.dev 展示目录
@@ -527,7 +806,7 @@ final class OpenCodeGoQuotaTests: XCTestCase {
             "models": {
               "claude-sonnet-5": {
                 "name": "Claude Sonnet 5",
-                "cost": {"input": 2, "output": 10, "cache_read": 0.2},
+                "cost": {"input": 2, "output": 10, "cache_read": 0.2, "cache_write": 2.5},
                 "limit": {"context": 1000000, "output": 128000},
                 "modalities": {"input": ["text"], "output": ["text"]},
                 "release_date": "2026-06-29",
@@ -572,6 +851,7 @@ final class OpenCodeGoQuotaTests: XCTestCase {
         XCTAssertEqual(sonnet.inputPrice, 2)
         XCTAssertEqual(sonnet.outputPrice, 10)
         XCTAssertEqual(sonnet.cacheReadPrice, 0.2)
+        XCTAssertEqual(sonnet.cacheWritePrice, 2.5)
         XCTAssertEqual(sonnet.contextLimit, 1_000_000)
         XCTAssertEqual(sonnet.outputLimit, 128_000)
         XCTAssertEqual(sonnet.releaseDate, "2026-06-29")
@@ -581,6 +861,37 @@ final class OpenCodeGoQuotaTests: XCTestCase {
         XCTAssertEqual(decoded.providerCatalogs["openai"]?.models.first?.type, "embedding")
         // 未知 provider 不进入目录。
         XCTAssertNil(decoded.providerCatalogs["reseller"])
+    }
+
+    /// `cache_write` 是后加的展示字段：老缓存里没有 key，解码时必须是 nil 而不是整份失败。
+    /// 这条覆盖 `CatalogModel` 的 Codable 兼容性——它同时是磁盘缓存的模型类型。
+    func testCatalogModelDecodesWithoutCacheWriteKey() throws {
+        // 模拟旧版本写出的缓存：没有 cache_write，其余字段齐全。
+        let json = """
+        {
+          "id": "claude-sonnet-4-6",
+          "name": "Claude Sonnet 4.6",
+          "type": "chat",
+          "inputPrice": 3,
+          "outputPrice": 15,
+          "cacheReadPrice": 0.3,
+          "contextLimit": 200000
+        }
+        """
+        let model = try JSONDecoder().decode(CatalogModel.self, from: Data(json.utf8))
+        XCTAssertNil(model.cacheWritePrice)
+        XCTAssertEqual(model.cacheReadPrice, 0.3)
+        XCTAssertEqual(model.inputPrice, 3)
+
+        // 有 cache_write 时正常读入。
+        let withWrite = """
+        {
+          "id": "claude-sonnet-4-6", "name": "Claude Sonnet 4.6", "type": "chat",
+          "inputPrice": 3, "outputPrice": 15, "cacheReadPrice": 0.3, "cacheWritePrice": 3.75
+        }
+        """
+        let decoded = try JSONDecoder().decode(CatalogModel.self, from: Data(withWrite.utf8))
+        XCTAssertEqual(decoded.cacheWritePrice, 3.75)
     }
 
     /// 目录行进入统一行模型后，只有 chat 参与排名，免费模型购买力为 +∞。
@@ -606,14 +917,14 @@ final class OpenCodeGoQuotaTests: XCTestCase {
         // 输入 $2 / 输出 $10，按 75:25 加权 = 2 × 0.75 + 10 × 0.25 = $4/M，
         // 购买力 = 1,000,000 / 4 = 250,000。
         XCTAssertEqual(
-            try XCTUnwrap(CatalogSort.blendedValue.value(for: sonnet)),
+            try XCTUnwrap(CatalogSort.blendedValue.value(for: sonnet, cacheHitRate: CatalogCacheAssumption.publicAverage)),
             1_000_000 / (2 * 0.75 + 10 * 0.25),
             accuracy: 1
         )
 
         let free = CatalogRowModel(dev: try XCTUnwrap(decoded.providerCatalogs["google"]?.models.first))
         XCTAssertTrue(free.isFree)
-        XCTAssertEqual(CatalogSort.blendedValue.value(for: free), .infinity)
+        XCTAssertEqual(CatalogSort.blendedValue.value(for: free, cacheHitRate: CatalogCacheAssumption.publicAverage), .infinity)
 
         // 月额度只属于 OpenCode Go：非 Go 数据源不提供该排序口径。
         XCTAssertFalse(ModelCatalogSource.anthropic.supportsTierAllowance)
@@ -652,11 +963,16 @@ final class OpenCodeGoQuotaTests: XCTestCase {
     }
 
     /// 只关心价格的目录行测试替身。
-    private static func catalogRow(input: Double?, output: Double?) -> CatalogRowModel {
+    private static func catalogRow(
+        input: Double?,
+        output: Double?,
+        cacheRead: Double? = nil,
+        cacheWrite: Double? = nil
+    ) -> CatalogRowModel {
         CatalogRowModel(
             id: "test", rawID: "test", displayName: "Test", type: "chat",
             canonicalId: nil, inputPrice: input, outputPrice: output,
-            cacheReadPrice: nil, peakFactor: nil, peakHoursShare: 0,
+            cacheReadPrice: cacheRead, cacheWritePrice: cacheWrite, peakFactor: nil, peakHoursShare: 0,
             contextLimit: nil, outputLimit: nil, family: nil, knowledge: nil,
             releaseDate: nil, lastUpdated: nil, description: nil,
             openWeights: nil, featured: nil, monthlyAllowance: nil

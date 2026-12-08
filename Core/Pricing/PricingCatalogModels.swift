@@ -29,6 +29,9 @@ nonisolated struct CatalogModel: Sendable, Codable, Equatable, Identifiable {
     var inputPrice: Double?
     var outputPrice: Double?
     var cacheReadPrice: Double?
+    /// 缓存写入单价。多数 provider 按输入价的 1.25x / 2x 收，OpenAI 新模型另分 30m / 12h 两档；
+    /// models.dev 只给一个 `cache_write` 值，取不到就是 nil（不猜）。
+    var cacheWritePrice: Double?
     var contextLimit: Int?
     var outputLimit: Int?
     var family: String?

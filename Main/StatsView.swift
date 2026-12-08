@@ -3970,6 +3970,8 @@ private struct PeakAwareBar: View {
 private struct CatalogDetailSheet: View {
     let model: CatalogRowModel
     let source: ModelCatalogSource
+    /// 当前生效的缓存命中率，Coding 口径与说明文案用。跟随面板滑杆实时变化。
+    let cacheHitRate: Double
 
     @Environment(\.dismiss) private var dismiss
 
@@ -4046,22 +4048,51 @@ private struct CatalogDetailSheet: View {
                 row(tr("Input", "输入"), price(model.inputPrice))
                 row(tr("Output", "输出"), price(model.outputPrice))
                 row(tr("Cache read", "缓存读取"), price(model.cacheReadPrice))
+                // 只有 models.dev 目录提供写入价；OpenCode Go 接口没有这个字段，整行不显示。
+                if let cacheWrite = model.cacheWritePrice {
+                    row(tr("Cache write", "缓存写入"), price(cacheWrite))
+                }
                 Divider().padding(.vertical, 2)
                 row(
-                    tr("Blended (75:25)", "综合（75:25）"),
+                    tr("Chat blend (75:25)", "对话综合（75:25）"),
                     price(CatalogSort.blendedUnitPrice(model)),
                     emphasized: true
                 )
                 row(
-                    tr("Purchasing power", "每 $1 可得"),
+                    tr("Chat purchasing power", "对话每 $1 可得"),
                     model.isFree
                         ? tr("free", "免费")
-                        // 固定用综合口径：这一行紧跟在 Blended 之后，两者必须是同一把尺子，
+                        // 固定用 Chat 口径：这一行紧跟在 Chat blend 之后，两者必须是同一把尺子，
                         // 不能跟着页面上选中的 Input / Output 排序口径漂移。
-                        : CatalogPriceFormat.compactTokens(CatalogSort.blendedValue.value(for: model) ?? 0)
-                            + " tokens",
+                        // 缺价时与上面一行一样显示 `—`：nil 表示价格未标注，
+                        // 折成 0 会造出「0 tokens」并与上一行的 `—` 自相矛盾。
+                        : CatalogSort.blendedValue.value(for: model, cacheHitRate: cacheHitRate)
+                            .map { CatalogPriceFormat.compactTokens($0) + " tokens" } ?? "—",
                     emphasized: true
                 )
+                row(
+                    tr("Coding blend (h \(hitRatePercent))", "代码综合（命中 \(hitRatePercent)）"),
+                    price(CatalogSort.codingUnitPrice(model, hitRate: cacheHitRate)),
+                    emphasized: true
+                )
+                row(
+                    tr("Coding purchasing power", "代码每 $1 可得"),
+                    model.isFree
+                        ? tr("free", "免费")
+                        : CatalogSort.codingValue.value(for: model, cacheHitRate: cacheHitRate)
+                            .map { CatalogPriceFormat.compactTokens($0) + " tokens" } ?? "—",
+                    emphasized: true
+                )
+                // 个别模型没有 cache write 报价；这里要写明是按 input 价降级的，不能让人以为写入免费。
+                if model.isRankedLLM, model.cacheReadPrice != nil, model.cacheWritePrice == nil {
+                    Text(tr(
+                        "This model has no cache write quote in the data source, so coding pricing bills cache misses at the input price.",
+                        "这个模型在数据源里没有缓存写入报价，代码口径按输入价计算未命中部分。"
+                    ))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
                 if let allowance = model.monthlyAllowance {
                     row(
                         tr("\(SettingsStore.shared.opencodeGoTier.displayName) monthly quota",
@@ -4207,6 +4238,11 @@ private struct CatalogDetailSheet: View {
         return "$\(CatalogPriceFormat.plain(value))"
     }
 
+    /// 详情面板里显示的当前命中率。跟随滑杆实时变化，不写死公开平均值。
+    private var hitRatePercent: String {
+        String(format: "%.1f%%", CatalogCacheMix(hitRate: cacheHitRate).hitRate * 100)
+    }
+
     private var peakTint: Color {
         Color(red: 0.85, green: 0.20, blue: 0.18)
     }
@@ -4259,8 +4295,11 @@ enum ModelCatalogSource: String, CaseIterable, Identifiable, Hashable {
 /// 排序口径。全部按「性价比」降序：1 美元能买到的量与价格成反比，所以便宜的在最上、最贵的在最下。
 /// 条形长度与右侧数值始终取同一口径，避免两套刻度。
 enum CatalogSort: String, CaseIterable, Identifiable {
-    /// 综合购买力：按默认 3:1 的输入/输出比例混合后的每美元 token 数（默认选中）。
-    /// 大多数用户只是想瞄一眼「哪个模型更划算」，不想逐个看单价再心算。
+    /// 缓存感知购买力：按当前缓存命中率把输入侧拆成 read / write 两段再与输出加权（默认选中）。
+    /// 代码类对话绝大多数输入来自缓存，按标价混合会系统性低估缓存便宜的模型。
+    case codingValue
+    /// 综合购买力：按默认 3:1 的输入/输出比例混合后的每美元 token 数（Chat 口径）。
+    /// 不看缓存，适合拿来做「同样是非缓存用量」的横向比较。
     case blendedValue
     /// 1 美元能买到的 input token 数。
     case inputValue
@@ -4274,7 +4313,8 @@ enum CatalogSort: String, CaseIterable, Identifiable {
     @MainActor
     var label: String {
         switch self {
-        case .blendedValue: return tr("Blended $/1", "综合 Token/$")
+        case .codingValue: return tr("Coding $/1", "代码 Token/$")
+        case .blendedValue: return tr("Chat $/1", "对话 Token/$")
         case .inputValue: return tr("Input $/1", "输入 Token/$")
         case .outputValue: return tr("Output $/1", "输出 Token/$")
         case .allowance: return tr("Monthly", "月额度")
@@ -4287,13 +4327,25 @@ enum CatalogSort: String, CaseIterable, Identifiable {
     static let blendedOutputShare: Double = 0.25
 
     /// 排序与条形用的数值。购买力 = 1M / 单价。
-    /// - 综合口径：按 3:1 把输入/输出价加权成一个综合单价，再取倒数
+    /// - Coding 口径：按 `hitRate` 把输入拆成 cache read / write 两段后与输出加权（见 `CatalogCodingValue`）
+    /// - Chat 口径：按 3:1 把输入/输出价加权成一个综合单价，再取倒数
     /// - 输入输出都为 0 → `+∞`（真·免费，排最上）
     /// - output 价为 0 但 input 要钱（decision / embedding 常见）→ 退回按 input 价算，
     ///   否则会把「输出不单独收费」误读成「完全免费」
     /// - 未标注价格 → nil
-    func value(for row: CatalogRowModel) -> Double? {
+    ///
+    /// `cacheHitRate` 故意不设默认值：口径必须显式传入，避免某个调用点静默用公开平均值。
+    func value(for row: CatalogRowModel, cacheHitRate: Double) -> Double? {
         switch self {
+        case .codingValue:
+            if row.isFree { return .infinity }
+            return CatalogCodingValue.purchasingPower(
+                input: row.inputPrice,
+                cacheRead: row.cacheReadPrice,
+                cacheWrite: row.cacheWritePrice,
+                output: row.outputPrice,
+                hitRate: cacheHitRate
+            )
         case .blendedValue:
             if row.isFree { return .infinity }
             guard let blended = Self.blendedUnitPrice(input: row.inputPrice, output: row.outputPrice) else {
@@ -4338,6 +4390,33 @@ enum CatalogSort: String, CaseIterable, Identifiable {
         blendedUnitPrice(input: row.inputPrice, output: row.outputPrice)
     }
 
+    /// Coding 综合单价，参数见 `CatalogCodingValue.unitPrice`。
+    static func codingUnitPrice(
+        input: Double?,
+        cacheRead: Double?,
+        cacheWrite: Double?,
+        output: Double?,
+        hitRate: Double
+    ) -> Double? {
+        CatalogCodingValue.unitPrice(
+            input: input,
+            cacheRead: cacheRead,
+            cacheWrite: cacheWrite,
+            output: output,
+            hitRate: hitRate
+        )
+    }
+
+    static func codingUnitPrice(_ row: CatalogRowModel, hitRate: Double) -> Double? {
+        codingUnitPrice(
+            input: row.inputPrice,
+            cacheRead: row.cacheReadPrice,
+            cacheWrite: row.cacheWritePrice,
+            output: row.outputPrice,
+            hitRate: hitRate
+        )
+    }
+
     /// 悬停提示用的拆解文案，例如 `Input $4 × 75% + Output $20 × 25% = $8/M`。
     @MainActor
     func blendedExplanation(_ row: CatalogRowModel) -> String {
@@ -4347,13 +4426,43 @@ enum CatalogSort: String, CaseIterable, Identifiable {
         let blendedText = blended.map { CatalogPriceFormat.plain($0) } ?? "—"
         guard let i = input, let o = output else {
             return tr(
-                "Blended at a \(Int(Self.blendedInputShare * 100)):\(Int(Self.blendedOutputShare * 100)) input/output ratio = $\(blendedText) per million tokens.",
-                "按 \(Int(Self.blendedInputShare * 100)):\(Int(Self.blendedOutputShare * 100)) 的输入/输出比例混合 = 每百万 token $\(blendedText)。"
+                "Chat blend at a \(Int(Self.blendedInputShare * 100)):\(Int(Self.blendedOutputShare * 100)) input/output ratio = $\(blendedText) per million tokens.",
+                "对话口径按 \(Int(Self.blendedInputShare * 100)):\(Int(Self.blendedOutputShare * 100)) 的输入/输出比例混合 = 每百万 token $\(blendedText)。"
             )
         }
         return tr(
-            "\(Int(Self.blendedInputShare * 100)):\(Int(Self.blendedOutputShare * 100)) input/output blend: Input $\(CatalogPriceFormat.plain(i)) + Output $\(CatalogPriceFormat.plain(o)) = $\(blendedText) per million tokens.",
-            "按 \(Int(Self.blendedInputShare * 100)):\(Int(Self.blendedOutputShare * 100)) 的输入/输出比例：Input $\(CatalogPriceFormat.plain(i)) + Output $\(CatalogPriceFormat.plain(o)) = 每百万 token $\(blendedText)。"
+            "Chat blend \(Int(Self.blendedInputShare * 100)):\(Int(Self.blendedOutputShare * 100)): Input $\(CatalogPriceFormat.plain(i)) + Output $\(CatalogPriceFormat.plain(o)) = $\(blendedText) per million tokens. Cache prices are not counted.",
+            "对话口径按 \(Int(Self.blendedInputShare * 100)):\(Int(Self.blendedOutputShare * 100))：Input $\(CatalogPriceFormat.plain(i)) + Output $\(CatalogPriceFormat.plain(o)) = 每百万 token $\(blendedText)。不含缓存价。"
+        )
+    }
+
+    /// Coding 口径的拆解文案。缺 cache write 价时要写明按 input 价降级，
+    /// 否则用户会以为缓存写入真的免费。
+    @MainActor
+    func codingExplanation(_ row: CatalogRowModel, hitRate: Double) -> String {
+        let unit = Self.codingUnitPrice(row, hitRate: hitRate)
+        let unitText = unit.map { CatalogPriceFormat.plain($0) } ?? "—"
+        let percent = String(format: "%.1f%%", CatalogCacheMix(hitRate: hitRate).hitRate * 100)
+        let input = Self.sanitized(row.inputPrice)
+        let output = Self.sanitized(row.outputPrice)
+        let read = Self.sanitized(row.cacheReadPrice)
+        let write = Self.sanitized(row.cacheWritePrice)
+
+        guard let i = input, let o = output, let r = read else {
+            return tr(
+                "Coding blend at \(percent) cache hit = $\(unitText) per million tokens.",
+                "代码口径按 \(percent) 缓存命中率混合 = 每百万 token $\(unitText)。"
+            )
+        }
+        if let w = write {
+            return tr(
+                "Coding blend at \(percent) cache hit: \(percent) × cache read $\(CatalogPriceFormat.plain(r)) + the rest × cache write $\(CatalogPriceFormat.plain(w)), weighted 75:25 with output $\(CatalogPriceFormat.plain(o)) = $\(unitText) per million tokens.",
+                "代码口径按 \(percent) 缓存命中率：命中的 \(percent) 按缓存读取 $\(CatalogPriceFormat.plain(r))、其余按缓存写入 $\(CatalogPriceFormat.plain(w))，再与输出 $\(CatalogPriceFormat.plain(o)) 按 75:25 加权 = 每百万 token $\(unitText)。"
+            )
+        }
+        return tr(
+            "Coding blend at \(percent) cache hit: \(percent) × cache read $\(CatalogPriceFormat.plain(r)) + the rest at input $\(CatalogPriceFormat.plain(i)) (no cache write quote for this model), weighted 75:25 with output $\(CatalogPriceFormat.plain(o)) = $\(unitText) per million tokens. Cache writes may cost more than input.",
+            "代码口径按 \(percent) 缓存命中率：命中的 \(percent) 按缓存读取 $\(CatalogPriceFormat.plain(r))、其余按输入价 $\(CatalogPriceFormat.plain(i))（该模型没有缓存写入报价），再与输出 $\(CatalogPriceFormat.plain(o)) 按 75:25 加权 = 每百万 token $\(unitText)。实际写入可能比输入贵。"
         )
     }
 
@@ -4386,6 +4495,8 @@ struct CatalogRowModel: Identifiable {
     let inputPrice: Double?
     let outputPrice: Double?
     let cacheReadPrice: Double?
+    /// 缓存写入单价。models.dev 有、OpenCode Go 接口没有；缺失时详情面板不显示该行。
+    let cacheWritePrice: Double?
     /// 高峰时段加价倍率（低谷价为基准）。没有时段倍率的模型为 nil。
     let peakFactor: Double?
     /// 高峰时段的周占比（0...1），只用于详情面板。
@@ -4418,6 +4529,7 @@ extension CatalogRowModel {
             inputPrice: model.effectiveInputPrice,
             outputPrice: model.effectiveOutputPrice,
             cacheReadPrice: model.cacheReadPrice,
+            cacheWritePrice: nil,
             peakFactor: model.peakFactor,
             peakHoursShare: model.peakHoursShare,
             contextLimit: model.limit?.context,
@@ -4443,6 +4555,7 @@ extension CatalogRowModel {
             inputPrice: model.inputPrice,
             outputPrice: model.outputPrice,
             cacheReadPrice: model.cacheReadPrice,
+            cacheWritePrice: model.cacheWritePrice,
             peakFactor: nil,
             peakHoursShare: 0,
             contextLimit: model.contextLimit,
@@ -4462,7 +4575,7 @@ extension CatalogRowModel {
 /// 模型页专用的排序分段控件。
 ///
 /// 与公共 `SegmentedBar` 外观一致，但每个段支持独立的悬停说明 ——
-/// 「综合 Token/$」是加权口径，不解释一下会让人误以为是个明确单价。
+/// Coding / Chat 两个综合口径都是加权结果，不解释一下会让人误以为是个明确单价。
 private struct CatalogSortBar: View {
     @Binding var selection: CatalogSort
     /// 当前数据源真正支持的排序口径。没有月额度的 provider 不显示 `Monthly`。
@@ -4517,10 +4630,15 @@ private struct CatalogSortBar: View {
 
     private func helpText(for item: CatalogSort) -> String {
         switch item {
+        case .codingValue:
+            return tr(
+                "Cache-aware blend: input is split into cache reads and cache writes at the hit rate below, then weighted 75:25 with output. Closer to what coding sessions actually pay.",
+                "缓存感知口径：输入按下方命中率拆成缓存读取与缓存写入，再与输出按 75:25 加权。更接近代码对话的真实花费。"
+            )
         case .blendedValue:
             return tr(
-                "Weighted \(Int(CatalogSort.blendedInputShare * 100)):\(Int(CatalogSort.blendedOutputShare * 100)) input/output blend, so one number answers \"which model goes furthest per dollar\". Hover a row to see its exact split.",
-                "按 \(Int(CatalogSort.blendedInputShare * 100)):\(Int(CatalogSort.blendedOutputShare * 100)) 的输入/输出比例加权，用一个数字回答「哪个模型每美元用得最多」。悬停某一行可看该模型的具体拆解。"
+                "Chat blend weighted \(Int(CatalogSort.blendedInputShare * 100)):\(Int(CatalogSort.blendedOutputShare * 100)) input/output, ignoring cache. Hover a row to see its exact split.",
+                "对话口径按 \(Int(CatalogSort.blendedInputShare * 100)):\(Int(CatalogSort.blendedOutputShare * 100)) 的输入/输出比例加权，不计缓存价。悬停某一行可看该模型的具体拆解。"
             )
         case .inputValue:
             return tr(
@@ -4538,6 +4656,118 @@ private struct CatalogSortBar: View {
                 "所选套餐档位下的月额度。"
             )
         }
+    }
+}
+
+/// Coding 口径的缓存命中率控件：滑杆 + 建议值 + 来源说明。
+///
+/// 只在这一口径下出现。建议值优先用本机近 30 天样本，样本不足回落公开平均值；
+/// 来源直接写在控件里，避免用户把公开值当成自己机器的实测。
+private struct CatalogHitRateControl: View {
+    @Binding var hitRate: Double
+    let estimate: CatalogHitRateEstimate
+
+    private var percentText: String {
+        String(format: "%.1f%%", CatalogCacheMix(hitRate: hitRate).hitRate * 100)
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(tr("Cache hit", "缓存命中"))
+                .font(.system(size: 10.5))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+
+            Slider(value: $hitRate, in: CatalogCacheAssumption.sliderRange, step: CatalogCacheAssumption.sliderStep)
+                .controlSize(.small)
+                .frame(width: 150)
+
+            Text(percentText)
+                .font(.system(size: 11, weight: .medium))
+                .monospacedDigit()
+                .frame(width: 48, alignment: .trailing)
+
+            Button(tr("Suggested \(suggestedPercent)", "建议 \(suggestedPercent)")) {
+                hitRate = CatalogCacheMix(hitRate: estimate.rate).hitRate
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 10.5, weight: .medium))
+            .foregroundStyle(Color.accentColor)
+            .pointingHandCursor()
+            .help(suggestionHint)
+
+            Text(sourceLabel)
+                .font(.system(size: 10.5))
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(sourceHint)
+
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var suggestedPercent: String {
+        String(format: "%.1f%%", CatalogCacheMix(hitRate: estimate.rate).hitRate * 100)
+    }
+
+    private var sourceLabel: String {
+        switch estimate.source {
+        case .localUsage: return tr("local 30d", "本机 30 天")
+        case .publicAverage: return tr("public average", "公开平均值")
+        }
+    }
+
+    /// 本机样本可用时也说明与统计页命中率的分母差异，否则两个数字对不上会被当成 bug。
+    /// 被零写守卫剔除的组数一并交代：隐式缓存/不报写入的数据源没有进样本。
+    private var sourceHint: String {
+        let read = estimate.sample.cacheReadTokens
+        let write = estimate.sample.cacheCreationTokens
+        let readText = StatsFormatter.compactToken(read)
+        let writeText = StatsFormatter.compactToken(write)
+        let excluded = estimate.sample.excludedImplicitCachingGroups
+        let excludedSuffix = excluded > 0
+            ? tr(
+                " \(excluded) model groups only reported cache reads and were left out.",
+                "另有 \(excluded) 个模型分组只报读取、不报写入，已排除。"
+            )
+            : ""
+        switch estimate.source {
+        case .localUsage:
+            return tr(
+                "From \(readText) cache reads and \(writeText) cache writes in your logs over the last \(CatalogCacheAssumption.windowDays) days. This counts reads / (reads + writes); the overview hit rate also divides by uncached input, so the two differ by a few points.",
+                "来自本机近 \(CatalogCacheAssumption.windowDays) 天的 \(readText) 缓存读取与 \(writeText) 缓存写入。这里是读取 /（读取 + 写入）；概览页命中率分母还含未缓存输入，两处会差几个百分点。"
+            ) + excludedSuffix
+        case .publicAverage:
+            return tr(
+                "Your logs are not enough for a local estimate\(fallbackSuffix), so this is the average of a public sample. Drag the slider to use your own rate.",
+                "本机样本不足\(fallbackSuffix)，这里用公开样本的算术平均值。可拖动滑杆改成自己的实测值。"
+            ) + excludedSuffix
+        }
+    }
+
+    private var fallbackSuffix: String {
+        switch estimate.fallbackReason {
+        case .insufficientTokens?:
+            return tr(
+                " (under \(StatsFormatter.compactToken(CatalogCacheAssumption.minimumCachedInputTokens)) cached tokens)",
+                "（缓存读写不足 \(StatsFormatter.compactToken(CatalogCacheAssumption.minimumCachedInputTokens)) token）"
+            )
+        case .insufficientRequests?:
+            return tr(
+                " (under \(CatalogCacheAssumption.minimumRequests) requests)",
+                "（请求数不足 \(CatalogCacheAssumption.minimumRequests)）"
+            )
+        case .noUsage?, nil:
+            return ""
+        }
+    }
+
+    private var suggestionHint: String {
+        tr(
+            "Set the slider to the suggested rate: \(sourceLabel).",
+            "把滑杆设为建议值：\(sourceLabel)。"
+        )
     }
 }
 
@@ -4625,8 +4855,13 @@ private struct ModelsView: View {
     @Binding var source: ModelCatalogSource
     @Binding var sort: CatalogSort
 
+    @Environment(AppState.self) private var appState
+
     private let goStore = OpenCodeGoModelsStore.shared
     private let devStore = ModelsCatalogStore.shared
+
+    /// 建议命中率的记忆缓存：聚合器 revision 不变就不会重扫对话快照。
+    @State private var hitRateEstimator = CatalogCacheHitRateEstimator()
 
     /// 档位是用户偏好，直接读写设置（跨启动保留），不再本地存一份 @State 去同步。
     private var tier: Binding<OpenCodeGoTier> {
@@ -4636,11 +4871,24 @@ private struct ModelsView: View {
         )
     }
 
+    /// 命中率是用户偏好，持久化在设置；构造时读设置、拖动时写回。
+    private var cacheHitRate: Binding<Double> {
+        Binding(
+            get: { SettingsStore.shared.catalogCacheHitRate },
+            set: { SettingsStore.shared.catalogCacheHitRate = $0 }
+        )
+    }
+
     var body: some View {
         ModelsPricingPanel(
             source: $source,
             sort: $sort,
             tier: tier,
+            cacheHitRate: cacheHitRate,
+            estimate: hitRateEstimator.estimate(
+                conversationAggregator: appState.usageService.conversationAggregator,
+                enabledApps: SettingsStore.shared.enabledLocalUsageApps
+            ),
             goStore: goStore,
             devStore: devStore
         )
@@ -4674,6 +4922,10 @@ private struct ModelsPricingPanel: View {
     @Binding var source: ModelCatalogSource
     @Binding var sort: CatalogSort
     @Binding var tier: OpenCodeGoTier
+    /// 当前生效的缓存命中率（Coding 口径用）。持久化由上层 SettingsStore 负责。
+    @Binding var cacheHitRate: Double
+    /// 建议值及其来源，仅用于控件的 Suggested 按钮与说明。
+    let estimate: CatalogHitRateEstimate
     let goStore: OpenCodeGoModelsStore
     let devStore: ModelsCatalogStore
 
@@ -4693,7 +4945,7 @@ private struct ModelsPricingPanel: View {
 
     /// 参与排名的 LLM。只包含有可比性价比的 chat 模型。
     private var chatRows: [CatalogRowModel] {
-        CatalogRanking.rows(models: allRows.filter(\.isRankedLLM), sort: sort)
+        CatalogRanking.rows(models: allRows.filter(\.isRankedLLM), sort: sort, cacheHitRate: cacheHitRate)
     }
 
     /// 不参与排名的模型，按名称稳定排序。
@@ -4713,7 +4965,7 @@ private struct ModelsPricingPanel: View {
     /// chat 模型在当前口径下的取值区间，供行内做 Min-Max 线性归一化。
     /// 只统计画条的模型（排除免费 / 无价 / 非有限值），否则 min 会被 0 拉偏。
     private var scaleBounds: (min: Double, max: Double)? {
-        let values = chatRows.compactMap { sort.value(for: $0) }
+        let values = chatRows.compactMap { sort.value(for: $0, cacheHitRate: cacheHitRate) }
             .filter { $0.isFinite && $0 > 0 }
         guard let minValue = values.min(), let maxValue = values.max() else { return nil }
         return (minValue, maxValue)
@@ -4729,7 +4981,7 @@ private struct ModelsPricingPanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .ccPanel(cornerRadius: 12)
         .sheet(item: $detailModel) { model in
-            CatalogDetailSheet(model: model, source: source)
+            CatalogDetailSheet(model: model, source: source, cacheHitRate: cacheHitRate)
         }
         // 月额度只属于 Go。除了切 provider 时归一化，**首次进入页面**也要归一化：
         // 面板每次进入都是新建视图，此时 `.onChange` 不会触发；若会话里留着
@@ -4744,12 +4996,12 @@ private struct ModelsPricingPanel: View {
     /// SwiftUI 会报 "Modifying state during view update"。
     private func normalizeSort(for source: ModelCatalogSource) {
         guard !source.supportsTierAllowance, sort == .allowance else { return }
-        DispatchQueue.main.async { sort = .blendedValue }
+        DispatchQueue.main.async { sort = .codingValue }
     }
 
     private var header: some View {
-        // 两行布局：标题 / 档位 + 排序。数据源由侧栏 Pricing 组切换，
-        // 窄窗口下也不会把控件挤出边界。
+        // 两行布局：标题 / 档位 + 排序；Coding 口径再追加一行命中率控件。
+        // 数据源由侧栏 Pricing 组切换，窄窗口下也不会把控件挤出边界。
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(tr("Models & pricing", "模型与价格"))
@@ -4785,6 +5037,13 @@ private struct ModelsPricingPanel: View {
                 }
                 Spacer(minLength: 0)
             }
+
+            // 第三行只在 Coding 口径出现：命中率滑杆 + 建议值。
+            // 独占一行是因为最小窗宽下五段排序 + 档位 + 滑杆放不进同一条，
+            // 挤在一起会把每段压到缩字。
+            if sort == .codingValue {
+                CatalogHitRateControl(hitRate: $cacheHitRate, estimate: estimate)
+            }
         }
     }
 
@@ -4817,6 +5076,7 @@ private struct ModelsPricingPanel: View {
                             CatalogModelRow(
                                 model: model,
                                 sort: sort,
+                                cacheHitRate: cacheHitRate,
                                 scaleMin: scaleBounds?.min,
                                 scaleMax: scaleBounds?.max,
                                 showsAllowance: source.supportsTierAllowance,
@@ -4838,6 +5098,7 @@ private struct ModelsPricingPanel: View {
                                 CatalogModelRow(
                                     model: model,
                                     sort: sort,
+                                    cacheHitRate: cacheHitRate,
                                     scaleMin: nil,
                                     scaleMax: nil,
                                     showsAllowance: source.supportsTierAllowance,
@@ -4935,6 +5196,9 @@ private struct ModelsPricingPanel: View {
 private struct CatalogModelRow: View {
     let model: CatalogRowModel
     let sort: CatalogSort
+    /// Coding 口径的缓存命中率。其他口径不使用，但仍显式透传，
+    /// 避免行内自己挑默认值。
+    let cacheHitRate: Double
     /// 本次渲染的取值区间下界 / 上界，用于 Min-Max 归一化。不画条的行传 nil。
     let scaleMin: Double?
     let scaleMax: Double?
@@ -4944,7 +5208,7 @@ private struct CatalogModelRow: View {
     /// 点击行 / ⓘ 时回调，由面板层统一呈现详情 sheet。
     let onShowDetail: (CatalogRowModel) -> Void
 
-    private var value: Double? { sort.value(for: model) }
+    private var value: Double? { sort.value(for: model, cacheHitRate: cacheHitRate) }
 
     /// 是否画购买力条。只有参与排名的 LLM 才画；decision / embedding
     /// 用途不同、免费模型价格恒为 0，画条都没有可比意义，改为显示参数。
@@ -5177,9 +5441,13 @@ private struct CatalogModelRow: View {
         if let factor = model.peakFactor, factor != 1 {
             parts.append(tr("peak multiplier ×\(CatalogPriceFormat.plain(factor))", "高峰倍率 ×\(CatalogPriceFormat.plain(factor))"))
         }
-        // 综合口径是加权结果，悬停时把算式摊开，避免用户把它当成一个真实单价。
-        if sort == .blendedValue, drawsBar {
-            parts.append(sort.blendedExplanation(model))
+        // 两个综合口径都是加权结果，悬停时把算式摊开，避免用户把它当成一个真实单价。
+        if drawsBar {
+            if sort == .codingValue {
+                parts.append(sort.codingExplanation(model, hitRate: cacheHitRate))
+            } else if sort == .blendedValue {
+                parts.append(sort.blendedExplanation(model))
+            }
         }
         return parts.joined(separator: " · ")
     }
@@ -5189,10 +5457,10 @@ private struct CatalogModelRow: View {
 enum CatalogRanking {
     /// 全部口径统一按数值降序。购买力降序即「便宜的在最上、最贵的在最下」；
     /// 免费模型的购买力是 `+∞`，自然排到最前。缺失值（无价格 / 无额度）排最后。
-    static func rows(models: [CatalogRowModel], sort: CatalogSort) -> [CatalogRowModel] {
+    static func rows(models: [CatalogRowModel], sort: CatalogSort, cacheHitRate: Double) -> [CatalogRowModel] {
         models.sorted { lhs, rhs in
-            let left = sort.value(for: lhs)
-            let right = sort.value(for: rhs)
+            let left = sort.value(for: lhs, cacheHitRate: cacheHitRate)
+            let right = sort.value(for: rhs, cacheHitRate: cacheHitRate)
             switch (left, right) {
             case let (l?, r?):
                 if l != r { return l > r }

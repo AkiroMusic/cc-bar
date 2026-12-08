@@ -156,6 +156,7 @@
 		49C1B196000000000001AABB /* ImportedUsageBackfill.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C1B196000000000001AAAA /* ImportedUsageBackfill.swift */; };
 		49C1B300000000000001AABB /* QuotaParsingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C1B300000000000001AAAA /* QuotaParsingTests.swift */; };
 		49C2B108000000000001AAAA /* PricingRulesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C2B107000000000001AAAA /* PricingRulesTests.swift */; };
+		49C2B10A000000000001AAAA /* CatalogCodingValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C2B109000000000001AAAA /* CatalogCodingValue.swift */; };
 		49C1BC12000000000001AABB /* CursorAuthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C1BC12000000000001AAAA /* CursorAuthTests.swift */; };
 		49C1BC15000000000001AABB /* CursorUsageFetcherTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C1BC15000000000001AAAA /* CursorUsageFetcherTests.swift */; };
 		49C1B31000000000000FAABB /* PiJSONLScannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C1B31000000000000FAAAA /* PiJSONLScannerTests.swift */; };
@@ -334,6 +335,7 @@
 		49C1B196000000000001AAAA /* ImportedUsageBackfill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportedUsageBackfill.swift; sourceTree = "<group>"; };
 		49C1B300000000000001AAAA /* QuotaParsingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotaParsingTests.swift; sourceTree = "<group>"; };
 		49C2B107000000000001AAAA /* PricingRulesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PricingRulesTests.swift; sourceTree = "<group>"; };
+		49C2B109000000000001AAAA /* CatalogCodingValue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogCodingValue.swift; sourceTree = "<group>"; };
 		49C1BC12000000000001AAAA /* CursorAuthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CursorAuthTests.swift; sourceTree = "<group>"; };
 		49C1BC15000000000001AAAA /* CursorUsageFetcherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CursorUsageFetcherTests.swift; sourceTree = "<group>"; };
 		49C1B31000000000000FAAAA /* PiJSONLScannerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiJSONLScannerTests.swift; sourceTree = "<group>"; };
@@ -560,6 +562,7 @@
 				49C2B103000000000001AAAA /* PricingRulesStore.swift */,
 				49C1B158000000000001AAAA /* LiteLLMPricingDecoder.swift */,
 				49C1B159000000000001AAAA /* ModelsDevPricingDecoder.swift */,
+				49C2B109000000000001AAAA /* CatalogCodingValue.swift */,
 				49C1B15A000000000001AAAA /* PricingCatalogStore.swift */,
 			);
 			path = Pricing;
@@ -906,6 +909,7 @@
 				49C1BA11000000000001AABB /* CycleUsage.swift in Sources */,
 				49C1B157000000000001AABB /* PricingCatalogModels.swift in Sources */,
 				49C2B102000000000001AAAA /* PricingRules.swift in Sources */,
+				49C2B10A000000000001AAAA /* CatalogCodingValue.swift in Sources */,
 				49C2B104000000000001AAAA /* PricingRulesStore.swift in Sources */,
 				49C1B158000000000001AABB /* LiteLLMPricingDecoder.swift in Sources */,
 				49C1B159000000000001AABB /* ModelsDevPricingDecoder.swift in Sources */,

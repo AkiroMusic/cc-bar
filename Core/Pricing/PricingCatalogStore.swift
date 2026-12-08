@@ -129,17 +129,20 @@ nonisolated final class PricingCatalogStore: @unchecked Sendable {
     /// 页面需要刷新后的目录，不能像扫描链路那样只发起不等待；复用同一套
     /// `refreshIfNeeded` 判断，避免页面自己再写一份 24 小时 / 失败退避逻辑。
     ///
-    /// 例外：从旧版本升上来的缓存只有计价 rates、没有 provider 目录，此时即使没到
-    /// 24 小时也要补拉一次，否则页面会一直空着。
+    /// 例外：从旧版本升上来的缓存可能只有计价 rates、没有 provider 目录，也可能目录里
+    /// 所有模型都缺 `cacheWritePrice`（`cache_write` 字段是后加的）。两种情况即使没到
+    /// 24 小时也要补拉一次：前者页面会一直空着，后者 Coding 口径会把写入按输入价算，
+    /// 低估 Anthropic 1.25x / 2x 的写入溢价。
     ///
     /// 两个细节：
-    /// - 补拉期间**不绕过 429 退避**：`refreshSource` 仍会检查 `failedAt`，
-    ///   被限流后切 provider 不会立刻重试（`AGENTS.md` 要求）。
-    /// - 补拉时忽略 ETag。目录为空说明这份缓存里没有展示数据，收到 304 只会
-    ///   把「空目录」标成新鲜，永远补不上。
+    /// - 补拉期间**不绕过 429 退避**：真正生效的是 `forceRefreshModelsDevCatalog` 入口的
+    ///   `isModelsDevRateLimited()` 与 `isModelsDevInFailureCooldown()`。下面调用
+    ///   `refreshSource` 时带 `force: true`，`isDue` 会让路，所以限流必须在入口拦。
+    /// - 补拉时忽略 ETag。目录不完整说明这份缓存里没有需要的展示数据，收到 304 只会
+    ///   把「旧目录」标成新鲜，永远补不上。
     func refreshIfNeededAndWait() async {
-        let missingCatalogs = hasNoCatalog()
-        if missingCatalogs {
+        let incompleteCatalog = hasIncompleteCatalog()
+        if incompleteCatalog {
             _ = await forceRefreshModelsDevCatalog(ignoresETag: true, isBackfill: true)
         } else {
             refreshIfNeeded()
@@ -147,10 +150,14 @@ nonisolated final class PricingCatalogStore: @unchecked Sendable {
         }
     }
 
-    /// 展示目录是否为空。
-    private func hasNoCatalog() -> Bool {
+    /// 展示目录是否不完整：目录为空，或目录里没有任何模型带 `cacheWritePrice`。
+    private func hasIncompleteCatalog() -> Bool {
         state.withLock { catalog in
-            (catalog.pending ?? catalog.active).modelsDev.providerCatalogs.isEmpty
+            let providerCatalogs = (catalog.pending ?? catalog.active).modelsDev.providerCatalogs
+            if providerCatalogs.isEmpty { return true }
+            return !providerCatalogs.values.contains { provider in
+                provider.models.contains { $0.cacheWritePrice != nil }
+            }
         }
     }
 
@@ -158,7 +165,7 @@ nonisolated final class PricingCatalogStore: @unchecked Sendable {
     /// 那份只服务计价，切一次页面没必要一起重拉。
     ///
     /// - Parameters:
-    ///   - ignoresETag: 目录为空时传 true。空目录配 304 会一直补不上展示数据。
+    ///   - ignoresETag: 目录不完整时传 true。旧目录配 304 会一直补不上展示数据。
     ///   - isManual: 用户点「刷新 / 重试」传 true，自动触发（切 provider、升级补拉）传 false。
     ///     手动刷新不受普通失败冷却限制，但**仍然遵守 429 退避**——这与
     ///     `QuotaRefreshGate` 的既有语义一致，也是 `AGENTS.md` 的硬要求。
@@ -185,7 +192,7 @@ nonisolated final class PricingCatalogStore: @unchecked Sendable {
         //   再下一次 6.7 MB 的完整请求。
         if isModelsDevRateLimited() { return false }
         if !isManual, isModelsDevInFailureCooldown() { return false }
-        if isBackfill, !hasNoCatalog() { return true }
+        if isBackfill, !hasIncompleteCatalog() { return true }
 
         return await refreshSource(
             url: Self.modelsDevURL,
@@ -586,7 +593,9 @@ final class ModelsCatalogStore {
         // 更新的是底层 store；本类是拷贝。若先按旧 `fetchedAt` 判定「还在 24 小时内」
         // 就返回，`reloadFromSnapshot()` 永远不会执行，用户从设置页回来看到的还是旧价格。
         reloadFromSnapshot(keepErrorOnEmpty: true)
-        if !catalogs.isEmpty, let fetchedAt,
+        // 目录里一个 `cacheWritePrice` 都没有，说明是 `cache_write` 字段上线前的旧缓存：
+        // 即使 fetchedAt 还在 24 小时内也要往下走，让 `refreshIfNeededAndWait()` 补拉一次。
+        if !catalogs.isEmpty, hasAnyCacheWritePrice, let fetchedAt,
            Date().timeIntervalSince(fetchedAt) < 24 * 3600 {
             return
         }
@@ -596,6 +605,14 @@ final class ModelsCatalogStore {
         }
         loadTask = task
         await task.value
+    }
+
+    /// 目录里是否有任何模型带缓存写入价。与 `PricingCatalogStore.hasIncompleteCatalog()`
+    /// 同一判定，只是数据范围限于本类持有的展示目录。
+    private var hasAnyCacheWritePrice: Bool {
+        catalogs.values.contains { provider in
+            provider.models.contains { $0.cacheWritePrice != nil }
+        }
     }
 
     /// 自动加载：不显示转圈，失败走冷却而不是立刻重试。

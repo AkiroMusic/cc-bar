@@ -375,6 +375,12 @@ final class SettingsStore {
         didSet { defaults.set(recentConversationLimit, forKey: Keys.recentConversationLimit) }
     }
 
+    /// 模型页 Coding 口径的缓存命中率，0...1，默认公开样本平均值。
+    /// 只在用户拖动滑杆或点击建议值时改变，不自动跟随用量刷新。
+    var catalogCacheHitRate: Double {
+        didSet { defaults.set(catalogCacheHitRate, forKey: Keys.catalogCacheHitRate) }
+    }
+
     // 网络代理。key 与 `NetworkProxy.Keys` 共用：取数在后台直接读 UserDefaults，改完下一次请求即生效。
     var proxyMode: ProxyMode { didSet { defaults.set(proxyMode.rawValue, forKey: NetworkProxy.Keys.mode) } }
     var proxyType: ProxyType { didSet { defaults.set(proxyType.rawValue, forKey: NetworkProxy.Keys.type) } }
@@ -531,6 +537,13 @@ final class SettingsStore {
         recentConversationLimit = min(
             max(storedRecentLimit, Self.recentConversationLimitRange.lowerBound),
             Self.recentConversationLimitRange.upperBound
+        )
+        let storedCacheHitRate = defaults.object(forKey: Keys.catalogCacheHitRate) as? Double
+            ?? CatalogCacheAssumption.publicAverage
+        catalogCacheHitRate = min(
+            max(storedCacheHitRate.isFinite ? storedCacheHitRate : CatalogCacheAssumption.publicAverage,
+                CatalogCacheAssumption.sliderRange.lowerBound),
+            CatalogCacheAssumption.sliderRange.upperBound
         )
         proxyMode = defaults.string(forKey: NetworkProxy.Keys.mode).flatMap(ProxyMode.init(rawValue:)) ?? .system
         proxyType = defaults.string(forKey: NetworkProxy.Keys.type).flatMap(ProxyType.init(rawValue:)) ?? .http
@@ -992,6 +1005,7 @@ final class SettingsStore {
         static let showServiceStatus = "ccbar.settings.showServiceStatus"
         static let showRecentConversations = "ccbar.settings.showRecentConversations"
         static let recentConversationLimit = "ccbar.settings.recentConversationLimit"
+        static let catalogCacheHitRate = "ccbar.settings.catalogCacheHitRate"
         static let launchAtLogin = "ccbar.settings.launchAtLogin"
         static let appLanguage = "ccbar.settings.appLanguage"
         static let privacyMode = "ccbar.settings.privacyMode"

@@ -102,6 +102,7 @@ nonisolated enum ModelsDevPricingDecoder {
                     inputPrice: number(cost?["input"]),
                     outputPrice: number(cost?["output"]),
                     cacheReadPrice: number(cost?["cache_read"]),
+                    cacheWritePrice: number(cost?["cache_write"]),
                     contextLimit: integer(limit?["context"]),
                     outputLimit: integer(limit?["output"]),
                     family: nonEmpty(entry["family"] as? String),
