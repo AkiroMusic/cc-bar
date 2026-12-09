@@ -4699,6 +4699,10 @@ private struct CatalogSortBar: View {
 private struct CatalogHitRateControl: View {
     @Binding var hitRate: Double
     let estimate: CatalogHitRateEstimate
+    /// 当前供应商页：公开样本按供应商归档，文案与建议值都依赖它。
+    let source: ModelCatalogSource
+    /// 自动抓取的 provider 级命中率行（Requesty data.json）；空 = 尚未抓到。
+    let benchmarkRows: [CatalogBenchmarkProviderRow]
 
     private var percentText: String {
         String(format: "%.1f%%", CatalogCacheMix(hitRate: hitRate).hitRate * 100)
@@ -4720,14 +4724,18 @@ private struct CatalogHitRateControl: View {
                 .monospacedDigit()
                 .frame(width: 48, alignment: .trailing)
 
-            Button(tr("Suggested \(suggestedPercent)", "建议 \(suggestedPercent)")) {
-                hitRate = CatalogCacheMix(hitRate: estimate.rate).hitRate
+            // 只有存在同口径公开均值（或本机实测）时才有建议值可推荐；
+            // 没有的供应商（Gemini / Command Code / OpenCode Go）诚实说明，不硬凑数字。
+            if estimate.source != .unavailable {
+                Button(tr("Suggested \(suggestedPercent)", "建议 \(suggestedPercent)")) {
+                    hitRate = CatalogCacheMix(hitRate: estimate.rate).hitRate
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(Color.accentColor)
+                .pointingHandCursor()
+                .help(suggestionHint)
             }
-            .buttonStyle(.plain)
-            .font(.system(size: 10.5, weight: .medium))
-            .foregroundStyle(Color.accentColor)
-            .pointingHandCursor()
-            .help(suggestionHint)
 
             Text(sourceLabel)
                 .font(.system(size: 10.5))
@@ -4748,16 +4756,15 @@ private struct CatalogHitRateControl: View {
         switch estimate.source {
         case .localUsage: return tr("local 30d", "本机 30 天")
         case .publicAverage: return tr("public average", "公开平均值")
+        case .unavailable: return tr("no public data", "无公开实测")
         }
     }
 
     /// 本机样本可用时也说明与统计页命中率的分母差异，否则两个数字对不上会被当成 bug。
     /// 被零写守卫剔除的组数一并交代：隐式缓存/不报写入的数据源没有进样本。
+    /// 公开样本的完整清单按当前供应商列出，口径不符的条目明确标注——
+    /// 没有实测就诚实写没有，不把别家生态的数字伪装成本家的。
     private var sourceHint: String {
-        let read = estimate.sample.cacheReadTokens
-        let write = estimate.sample.cacheCreationTokens
-        let readText = StatsFormatter.compactToken(read)
-        let writeText = StatsFormatter.compactToken(write)
         let excluded = estimate.sample.excludedImplicitCachingGroups
         let excludedSuffix = excluded > 0
             ? tr(
@@ -4765,18 +4772,51 @@ private struct CatalogHitRateControl: View {
                 "另有 \(excluded) 个模型分组只报读取、不报写入，已排除。"
             )
             : ""
+        let localSection: String?
         switch estimate.source {
         case .localUsage:
-            return tr(
-                "From \(readText) cache reads and \(writeText) cache writes in your logs over the last \(CatalogCacheAssumption.windowDays) days. This counts reads / (reads + writes); the overview hit rate also divides by uncached input, so the two differ by a few points.",
-                "来自本机近 \(CatalogCacheAssumption.windowDays) 天的 \(readText) 缓存读取与 \(writeText) 缓存写入。这里是读取 /（读取 + 写入）；概览页命中率分母还含未缓存输入，两处会差几个百分点。"
-            ) + excludedSuffix
+            let read = StatsFormatter.compactToken(estimate.sample.cacheReadTokens)
+            let write = StatsFormatter.compactToken(estimate.sample.cacheCreationTokens)
+            localSection = tr(
+                "From \(read) cache reads and \(write) cache writes in your logs over the last \(CatalogCacheAssumption.windowDays) days. This counts reads / (reads + writes); the overview hit rate also divides by uncached input, so the two differ by a few points.",
+                "来自本机近 \(CatalogCacheAssumption.windowDays) 天的 \(read) 缓存读取与 \(write) 缓存写入。这里是读取 /（读取 + 写入）；概览页命中率分母还含未缓存输入，两处会差几个百分点。"
+            )
         case .publicAverage:
-            return tr(
-                "Your logs are not enough for a local estimate\(fallbackSuffix), so this is the average of a public sample. Drag the slider to use your own rate.",
-                "本机样本不足\(fallbackSuffix)，这里用公开样本的算术平均值。可拖动滑杆改成自己的实测值。"
-            ) + excludedSuffix
+            localSection = tr(
+                "Your logs are not enough for a local estimate\(fallbackSuffix), so the suggestion is the arithmetic mean of same-methodology public samples for this provider.",
+                "本机样本不足\(fallbackSuffix)，建议值是该供应商同口径公开样本的算术平均值。"
+            )
+        case .unavailable:
+            localSection = tr(
+                "Your logs are not enough for a local estimate\(fallbackSuffix), and there is no same-methodology public sample for this provider. The slider keeps your own value; \(Int(CatalogCacheAssumption.publicAverage * 100))% is only the global starting point from the Claude ecosystem.",
+                "本机样本不足\(fallbackSuffix)，且该供应商没有同口径公开实测。滑杆保持你自己的值；\(Int(CatalogCacheAssumption.publicAverage * 100))% 只是来自 Claude 生态的全局起点。"
+            )
         }
+
+        let samples = CatalogCacheBenchmarks.samples(for: source.rawValue, remote: benchmarkRows)
+        let sampleLines: [String]
+        if samples.isEmpty {
+            sampleLines = [tr(
+                "No public per-harness hit-rate measurement is available for this provider yet.",
+                "该供应商暂无公开的按 harness 命中率实测。"
+            )]
+        } else {
+            sampleLines = samples.map { entry in
+                let percent = String(format: "%.1f%%", entry.hitRate * 100)
+                return tr(
+                    "\(entry.harness): \(percent) (\(entry.note))",
+                    "\(entry.harness)：\(percent)（\(entry.note)）"
+                )
+            }
+        }
+        let benchmarkIntro = tr(
+            "Public measurements for \(source.label) (hit rate by source; entries marked non-average use a different methodology):",
+            "\(source.label) 的公开实测（按来源列出；标注非平均口径的条目不参与建议值均值）："
+        )
+        return [localSection, benchmarkIntro + "\n" + sampleLines.joined(separator: "\n")]
+            .compactMap { $0 }
+            .joined(separator: "\n\n")
+            + excludedSuffix
     }
 
     private var fallbackSuffix: String {
@@ -4892,6 +4932,7 @@ private struct ModelsView: View {
 
     private let goStore = OpenCodeGoModelsStore.shared
     private let devStore = ModelsCatalogStore.shared
+    private let benchmarkStore = CatalogCacheBenchmarkStore.shared
 
     /// 建议命中率的记忆缓存：聚合器 revision 不变就不会重扫对话快照。
     @State private var hitRateEstimator = CatalogCacheHitRateEstimator()
@@ -4920,16 +4961,20 @@ private struct ModelsView: View {
             cacheHitRate: cacheHitRate,
             estimate: hitRateEstimator.estimate(
                 conversationAggregator: appState.usageService.conversationAggregator,
-                enabledApps: SettingsStore.shared.enabledLocalUsageApps
+                enabledApps: SettingsStore.shared.enabledLocalUsageApps,
+                providerID: source.rawValue
             ),
             goStore: goStore,
-            devStore: devStore
+            devStore: devStore,
+            benchmarkRows: benchmarkStore.rows
         )
         .padding(.horizontal, 20)
         .padding(.vertical, 16)
         // 切换数据源时重建 task：立刻按新数据源的缓存状态判断是否需要联网。
         .task(id: source) {
             await refreshCurrentSource()
+            // provider 级命中率参考：72 小时一次，失败静默回退内置快照。
+            await benchmarkStore.refreshIfNeeded()
             // 页面可见期间每小时检查一次；两边都有自己的到期判断
             // （Go 5 小时 / models.dev 24 小时），没到期就是空操作。
             while !Task.isCancelled {
@@ -4961,6 +5006,7 @@ private struct ModelsPricingPanel: View {
     let estimate: CatalogHitRateEstimate
     let goStore: OpenCodeGoModelsStore
     let devStore: ModelsCatalogStore
+    let benchmarkRows: [CatalogBenchmarkProviderRow]
 
     /// 详情面板的当前模型。用 item 形式，nil 即关闭。
     @State private var detailModel: CatalogRowModel?
@@ -5075,7 +5121,12 @@ private struct ModelsPricingPanel: View {
             // 独占一行是因为最小窗宽下五段排序 + 档位 + 滑杆放不进同一条，
             // 挤在一起会把每段压到缩字。
             if sort == .codingValue {
-                CatalogHitRateControl(hitRate: $cacheHitRate, estimate: estimate)
+                CatalogHitRateControl(
+                    hitRate: $cacheHitRate,
+                    estimate: estimate,
+                    source: source,
+                    benchmarkRows: benchmarkRows
+                )
             }
         }
     }

@@ -16,11 +16,221 @@ import Foundation
 //
 // 视图层只负责本地化与控件，不在这里调用 `tr`（`tr` 是 @MainActor）。
 
+/// 各供应商生态公开可查的缓存命中率实测，按「后端供应商」归档。
+///
+/// 口径必须诚实标注，**只有同口径的条目才允许进建议值均值**：
+/// - 本口径为 `read / (read + write)`（分母不含 output 与未缓存 input）。
+/// - Requesty 的按 harness 表与 wokey 的 Codex 观测原始口径是 `cached_tokens / input_tokens`；
+///   编程 agent 的未缓存 input 实测只占 0.017%（arXiv 2611.20873），两种口径差值可忽略，视为同口径。
+/// - 「会话内中位数」「repeat-call 单点」「全 workload 的 provider 级」等不同口径只展示、不进均值。
+nonisolated enum CatalogCacheBenchmarks {
+    /// 单条公开实测。`inAverage` 标记是否与建议值口径一致。
+    nonisolated struct Entry: Equatable, Sendable {
+        let harness: String
+        let hitRate: Double
+        let note: String
+        let inAverage: Bool
+        /// provider 级条目对应的远端行 key（`vertex_gemini` 等）。nil 表示 agent 级实测，
+        /// 自动抓取的同名行会**替换**它而不是重复追加。
+        let remoteKey: String?
+
+        init(
+            _ harness: String,
+            _ hitRate: Double,
+            note: String,
+            inAverage: Bool = true,
+            remoteKey: String? = nil
+        ) {
+            self.harness = harness
+            self.hitRate = hitRate
+            self.note = note
+            self.inAverage = inAverage
+            self.remoteKey = remoteKey
+        }
+    }
+
+    /// key 为 `ModelCatalogSource.rawValue`。
+    nonisolated private static let byProvider: [String: [Entry]] = [
+        // Requesty 按 harness 实测（全部测在 Anthropic 后端上），Oct / Nov 两期合并；
+        // Cline / Pi / Hermes Agent 在 11 月样本量不足退出，保留 10 月值并标注月份。
+        // 加 arXiv 十周聚合与官方 /usage 示例两条精确口径派生。
+        // 建议值 = 23 条同口径条目的算术平均 0.9280。
+        "anthropic": [
+            Entry("Cline", 0.9600, note: "Requesty 2026-10"),
+            Entry("Roo Code", 0.9557, note: "Requesty 2026-10"),
+            Entry("GitHub Copilot", 0.9545, note: "Requesty 2026-10"),
+            Entry("Cursor", 0.9542, note: "Requesty 2026-10"),
+            Entry("Pi", 0.9458, note: "Requesty 2026-10"),
+            Entry("Kilo Code", 0.9382, note: "Requesty 2026-10"),
+            Entry("OpenCode", 0.9375, note: "Requesty 2026-10"),
+            Entry("Hermes Agent", 0.9278, note: "Requesty 2026-10"),
+            Entry("Zed", 0.9198, note: "Requesty 2026-10"),
+            Entry("Zoo Code", 0.8966, note: "Requesty 2026-10"),
+            Entry("Claude Code", 0.8522, note: "Requesty 2026-10"),
+            Entry("Qwen Code", 0.8187, note: "Requesty 2026-10"),
+            Entry("Kilo Code", 0.9563, note: "Requesty 2026-11"),
+            Entry("OpenCode", 0.9465, note: "Requesty 2026-11"),
+            Entry("Cursor", 0.9456, note: "Requesty 2026-11"),
+            Entry("GitHub Copilot", 0.9411, note: "Requesty 2026-11"),
+            Entry("Zoo Code", 0.9343, note: "Requesty 2026-11"),
+            Entry("Zed", 0.9302, note: "Requesty 2026-11"),
+            Entry("Roo Code", 0.9174, note: "Requesty 2026-11"),
+            Entry("Qwen Code", 0.9161, note: "Requesty 2026-11"),
+            Entry("Claude Code", 0.8935, note: "Requesty 2026-11"),
+            Entry("Claude Code（十周聚合）", 0.9516, note: "arXiv 2611.20873"),
+            Entry("Claude Code（官方 /usage 示例）", 0.9495, note: "官方文档"),
+            // Requesty 2026-11 provider 级（全 workload，cached/input 口径同上）。
+            // 与 agent 级口径一致，进均值会让建议值偏向「Anthropic 直连全流量」，
+            // 所以只展示。Vertex (Claude) 0.8760 与 Bedrock 0.8715 同理（转售链路）。
+            Entry("Anthropic provider 级", 0.8041, note: "Requesty 2026-11，全 workload", inAverage: false, remoteKey: "anthropic"),
+        ],
+        // wokey.ai 按 Codex × GPT 观测（2026-12-01 周，65 个用户，第三方观测站）：
+        // 会话内中位数 96.5% 口径排除新会话与路由 miss，与全请求口径不同，只展示；
+        // 全请求 93.0% 与 Requesty harness 表同口径，进均值。
+        // Requesty 2026-11 的 OpenAI 76.06% 是 provider 级全 workload，口径不同，只展示。
+        "openai": [
+            Entry("Codex（会话内中位数，65 用户）", 0.9650, note: "wokey.ai 2026-12-01 周", inAverage: false),
+            Entry("Codex（全部请求）", 0.9300, note: "wokey.ai 2026-12-01 周"),
+            Entry("OpenAI provider 级", 0.7606, note: "Requesty 2026-11，全 workload", inAverage: false, remoteKey: "openai"),
+        ],
+        // Gemini 生态的观测口径彼此冲突：provider 级（Vertex 全 workload）45.2% 与
+        // coding benchmark 95.3% 差 50 个百分点，同一模型在不同流量下结论相反。
+        // 平均它们是伪科学，所以 Gemini 页不给建议值。
+        "google": [
+            Entry("Vertex (Gemini) provider 级", 0.4521, note: "Requesty 2026-11，全 workload，15 家最低", inAverage: false, remoteKey: "vertex_gemini"),
+            Entry("Gemini 4 Neon", 0.8460, note: "Requesty rankings 2026-09-28–11-30", inAverage: false),
+            Entry("Gemini 4 Argon", 0.7020, note: "Requesty rankings 2026-09-28–11-30", inAverage: false),
+            Entry("Gemini 4 Hydrogen", 0.9530, note: "Requesty coding benchmark，129 任务同一 agent", inAverage: false),
+            Entry("gemini-4-carbon（Factory 托管）", 0.4400, note: "Factory-AI issue #96，缓存疑似失效", inAverage: false),
+        ],
+        // Command Code 目录混装 DeepSeek / Step / MiMo / Qwen 等。DeepSeek 有两条：
+        // Requesty 网关级是真实 agent 流量但只覆盖 DeepSeek 家模型、不覆盖整页；
+        // repeat-call 单点不是 agent 口径。两条都只展示。
+        "commandcode": [
+            Entry("DeepSeek 网关级", 0.8568, note: "Requesty 2026-11，DeepSeek 家流量", inAverage: false, remoteKey: "deepseek"),
+            Entry("DeepSeek V4-Flash（repeat call 单点）", 0.9780, note: "china-llm.com，非 agent 口径", inAverage: false),
+        ],
+        // OpenCode harness 有实测（Oct / Nov 两期），但口径是 Anthropic 后端；
+        // Go 页模型来自多家供应商，该值仅供参口，不作建议值。
+        "openCodeGo": [
+            Entry("OpenCode", 0.9375, note: "Requesty 2026-10，Anthropic 后端口径", inAverage: false),
+            Entry("OpenCode", 0.9465, note: "Requesty 2026-11，Anthropic 后端口径", inAverage: false),
+        ],
+    ]
+
+    /// 该供应商页可展示的全部公开实测（含口径不符的条目）。
+    /// - Parameter remote: 自动抓取的 Requesty provider 级行；nil / 空时只用内置快照。
+    ///   同 `remoteKey` 的内置条目被远端值**替换**（否则会重复），远端新 key 追加到对应页。
+    nonisolated static func samples(
+        for providerID: String,
+        remote: [CatalogBenchmarkProviderRow] = []
+    ) -> [Entry] {
+        var entries = byProvider[providerID] ?? []
+        guard !remote.isEmpty else { return entries }
+        let remoteByKey = Dictionary(remote.map { ($0.providerKey, $0) }, uniquingKeysWith: { first, _ in first })
+        // 远端覆盖内置的 provider 级条目；agent 级实测（remoteKey == nil）不动。
+        entries = entries.filter { entry in
+            guard let key = entry.remoteKey else { return true }
+            return remoteByKey[key] == nil
+        }
+        let period = remote.first?.periodLabel ?? ""
+        for row in remote where row.catalogSourceID == providerID {
+            entries.append(.init(
+                row.displayLabel,
+                row.hitRate,
+                note: "Requesty \(period)，全 workload（自动抓取）",
+                inAverage: false,
+                remoteKey: row.providerKey
+            ))
+        }
+        return entries
+    }
+
+    /// 与本口径一致的条目的算术平均；没有同口径条目时返回 nil（该页不给建议值）。
+    /// 远端抓取条目全部是 `inAverage: false`，建议值只信任人工核对过的同口径数据，
+    /// 因此不受自动抓取影响。
+    nonisolated static func average(for providerID: String) -> Double? {
+        let entries = byProvider[providerID]?.filter(\.inAverage) ?? []
+        guard !entries.isEmpty else { return nil }
+        return entries.map(\.hitRate).reduce(0, +) / Double(entries.count)
+    }
+}
+
+// MARK: - 远端命中率快照
+
+/// Requesty 数据页 provider 级的一行，解析自 `data.json`。
+/// `catalogSourceID` 是它在本 App 中归属的模型页（`ModelCatalogSource.rawValue`）。
+nonisolated struct CatalogBenchmarkProviderRow: Sendable, Equatable, Codable {
+    var providerKey: String
+    var displayLabel: String
+    var hitRate: Double
+    var catalogSourceID: String
+    var periodLabel: String
+}
+
+/// 把 Requesty 的 `data.json` 行映射到本 App 的供应商页。
+/// `vertex_claude` / `bedrock` 是 Claude 转售链路，归 Claude 页展示；
+/// 其余（melious 等无对应页的）忽略。
+nonisolated enum CatalogBenchmarkMapping {
+    nonisolated static func sourceID(for providerKey: String) -> String? {
+        switch providerKey {
+        case "anthropic": return "anthropic"
+        case "openai": return "openai"
+        case "vertex_gemini": return "google"
+        case "deepseek": return "commandcode"
+        case "vertex_claude", "bedrock": return "anthropic"
+        default: return nil
+        }
+    }
+
+    nonisolated static func displayLabel(for providerKey: String) -> String {
+        switch providerKey {
+        case "vertex_claude": return "Vertex (Claude)"
+        case "vertex_gemini": return "Vertex (Gemini)"
+        default:
+            return providerKey.capitalized
+        }
+    }
+}
+
+/// 解析 Requesty `data.json` 的 provider 行。
+/// 结构：`rows: [{provider, provider_label, cache_hit_rate}]`，`cache_hit_rate` 为 0-1 小数。
+nonisolated enum CatalogBenchmarkPayloadParser {
+    nonisolated static func parse(
+        data: Data,
+        period: String
+    ) throws -> [CatalogBenchmarkProviderRow] {
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let rows = root["rows"] as? [[String: Any]]
+        else { throw PricingCatalogError.emptyFeed }
+        var result: [CatalogBenchmarkProviderRow] = []
+        for row in rows {
+            guard let key = row["provider"] as? String,
+                  let rate = (row["cache_hit_rate"] as? NSNumber)?.doubleValue,
+                  rate.isFinite, rate >= 0, rate <= 1,
+                  let sourceID = CatalogBenchmarkMapping.sourceID(for: key)
+            else { continue }
+            let label = (row["provider_label"] as? String) ?? CatalogBenchmarkMapping.displayLabel(for: key)
+            result.append(.init(
+                providerKey: key,
+                displayLabel: label,
+                hitRate: rate,
+                catalogSourceID: sourceID,
+                periodLabel: period
+            ))
+        }
+        guard !result.isEmpty else { throw PricingCatalogError.emptyFeed }
+        return result
+    }
+}
+
 /// Coding 口径用到的假设值。集中一处，便于调参与测试引用同一份数字。
 nonisolated enum CatalogCacheAssumption {
-    /// 公开样本的缓存命中率算术平均值。
+    /// 全局冷启动起点：Claude 生态 14 条同口径实测的算术平均。
     ///
-    /// 这是产品决定值：本机样本不足时用它，保证不同机器首次进入模型页看到的排序一致。
+    /// 只在两种情况下被用作滑杆初值：本机样本不足且该供应商**没有**同口径公开样本
+    /// （openai 之外的非 Anthropic 页），或设置里还没有存过任何值。
+    /// 有供应商专属均值时（anthropic / openai），建议值优先用 `CatalogCacheBenchmarks.average(for:)`。
     /// 注意它与统计页 `UsageTotals.cacheHitRate` 的分母不同（后者含未缓存 input），
     /// 两处数字会差几个百分点，UI 需要同时给出解释。
     ///
@@ -35,9 +245,10 @@ nonisolated enum CatalogCacheAssumption {
     ///   arXiv 2611.20873 十周数据 940936494 / (940936494 + 47824830) ≈ 0.9516；
     ///   官方 Claude Code /usage 示例 940000 / (940000 + 50000) = 0.9495。
     ///
-    /// 算术平均 ≈ 0.9259。用平均值而不是中位数：用户明确要求平均值；
-    /// 这 14 条的中位数 0.9420 与平均值相差约 1.6 个百分点，两种取法不改变排序结论。
-    static let publicAverage: Double = 0.9259
+    /// 算术平均 ≈ 0.9280（21 条 agent 级 + arXiv + 官方示例）。用平均值而不是中位数：
+    /// 用户明确要求平均值；23 条的中位数 0.9382 与平均值相差约 1.0 个百分点，
+    /// 两种取法不改变排序结论。
+    static let publicAverage: Double = 0.9280
     /// 滑杆允许的完整区间。纯函数同样把 h 夹到 0...1；`SettingsStore` 用这一份做持久化 clamp。
     /// 下界取 0：允许用户表达完全无缓存（0）或全命中（1）两种极端，便于验证公式退化。
     static let sliderRange: ClosedRange<Double> = 0...1
@@ -223,8 +434,11 @@ nonisolated struct CatalogHitRateEstimate: Equatable, Sendable {
     enum Source: Equatable, Sendable {
         /// 本机近 30 天样本。
         case localUsage
-        /// 公开样本平均值。
+        /// 该供应商同口径公开样本的算术平均。
         case publicAverage
+        /// 本机样本不足且该供应商没有同口径公开实测。
+        /// 此时没有任何值得推荐的建议值，`rate` 只是全局冷启动起点。
+        case unavailable
     }
 
     enum FallbackReason: Equatable, Sendable {
@@ -241,9 +455,13 @@ nonisolated struct CatalogHitRateEstimate: Equatable, Sendable {
     var sample: CatalogCacheSample
     var fallbackReason: FallbackReason?
 
-    /// 按门槛判断用本机样本还是公开平均值。建议值只在用户点击时写入设置，
-    /// 不会自动跟随用量刷新。
-    static func evaluate(_ sample: CatalogCacheSample) -> CatalogHitRateEstimate {
+    /// 按门槛判断建议值来源：本机样本 → 该供应商同口径公开均值 → 不可用。
+    /// 建议值只在用户点击时写入设置，不会自动跟随用量刷新。
+    /// - Parameter providerID: `ModelCatalogSource.rawValue`，决定用哪份公开样本。
+    static func evaluate(
+        _ sample: CatalogCacheSample,
+        providerID: String
+    ) -> CatalogHitRateEstimate {
         if let rate = sample.hitRate,
            sample.cachedInputTokens >= CatalogCacheAssumption.minimumCachedInputTokens {
             if sample.requestCount >= CatalogCacheAssumption.minimumRequests {
@@ -254,19 +472,32 @@ nonisolated struct CatalogHitRateEstimate: Equatable, Sendable {
                     fallbackReason: nil
                 )
             }
-            return CatalogHitRateEstimate(
-                rate: CatalogCacheAssumption.publicAverage,
-                source: .publicAverage,
-                sample: sample,
-                fallbackReason: .insufficientRequests
-            )
+            return fallback(reason: .insufficientRequests, sample: sample, providerID: providerID)
         }
         let reason: FallbackReason = sample.cachedInputTokens == 0 && sample.requestCount == 0
             ? .noUsage
             : .insufficientTokens
+        return fallback(reason: reason, sample: sample, providerID: providerID)
+    }
+
+    /// 本机样本不足时的建议值：优先该供应商的同口径公开均值；
+    /// 没有就声明不可用——此时 `rate` 只是全局冷启动起点，不能当建议值推荐。
+    private static func fallback(
+        reason: FallbackReason,
+        sample: CatalogCacheSample,
+        providerID: String
+    ) -> CatalogHitRateEstimate {
+        if let publicRate = CatalogCacheBenchmarks.average(for: providerID) {
+            return CatalogHitRateEstimate(
+                rate: publicRate,
+                source: .publicAverage,
+                sample: sample,
+                fallbackReason: reason
+            )
+        }
         return CatalogHitRateEstimate(
             rate: CatalogCacheAssumption.publicAverage,
-            source: .publicAverage,
+            source: .unavailable,
             sample: sample,
             fallbackReason: reason
         )
@@ -274,12 +505,14 @@ nonisolated struct CatalogHitRateEstimate: Equatable, Sendable {
 }
 
 /// 建议值估计器。放进视图的 `@State`；不是 `@Observable`，body 内读写不会额外触发刷新。
-/// 输入（聚合器 revision + 数据源集合）不变就复用上次结果，每次 body 求值不会重扫快照。
+/// 输入（聚合器 revision + 数据源集合 + 当前供应商）不变就复用上次结果，每次 body 求值不会重扫快照。
 @MainActor
 final class CatalogCacheHitRateEstimator {
     private struct Key: Equatable {
         var revision: UInt64
         var apps: Set<UsageApp>
+        /// 当前供应商页：公开样本按供应商归档，切页要重算。
+        var providerID: String
         /// 窗口按自然日滑动：跨零点后即使没有新用量也要重算一次。
         var day: Date
     }
@@ -290,11 +523,13 @@ final class CatalogCacheHitRateEstimator {
     func estimate(
         conversationAggregator: ConversationAggregator,
         enabledApps: Set<UsageApp>,
+        providerID: String,
         now: Date = Date()
     ) -> CatalogHitRateEstimate {
         let key = Key(
             revision: conversationAggregator.revision,
             apps: enabledApps,
+            providerID: providerID,
             day: UsageDay.startOfDay(for: now)
         )
         if let cachedValue, cachedKey == key { return cachedValue }
@@ -306,9 +541,189 @@ final class CatalogCacheHitRateEstimator {
             enabledApps: enabledApps,
             now: now
         )
-        let value = CatalogHitRateEstimate.evaluate(sample)
+        let value = CatalogHitRateEstimate.evaluate(sample, providerID: providerID)
         cachedKey = key
         cachedValue = value
         return value
+    }
+}
+
+// MARK: - 自动抓取（Requesty provider 级 data.json）
+
+/// 拉取并缓存 Requesty 数据页的 provider 级命中率快照。
+///
+/// 数据来自 Requesty 生产网关的公开导出（CC BY 4.0）：
+/// `https://www.requesty.ai/data/provider-cache-hit-rate/<period>/data.json`。
+/// JSON 自带 `is_latest` 与 `next`（下一期 URL），跟随 `next` 至多两跳，不猜 URL。
+/// 抓取或解析失败一律静默回退到 `CatalogCacheBenchmarks` 的内置快照——
+/// 远端数据只是展示增强，不是建议值的输入，也永远不清空已有页面。
+@MainActor
+@Observable
+final class CatalogCacheBenchmarkStore {
+    /// 已知最新一期（2026-12-09 核对时）。后续期次由 `next` 链发现并持久化。
+    nonisolated static let knownPeriodURL = URL(
+        string: "https://www.requesty.ai/data/provider-cache-hit-rate/2026-11/data.json"
+    )!
+
+    private enum Keys {
+        static let storedURL = "ccbar.cacheBenchmark.storedURL"
+        static let payload = "ccbar.cacheBenchmark.payload"
+        static let fetchedAt = "ccbar.cacheBenchmark.fetchedAt"
+        static let failedAt = "ccbar.cacheBenchmark.failedAt"
+        static let backoffUntil = "ccbar.cacheBenchmark.backoffUntil"
+    }
+
+    /// 失败冷却：数据是月更的展示参考，一小时足够。
+    private static let failureCooldown: TimeInterval = 3_600
+    private static let refreshInterval: TimeInterval = 24 * 3_600
+    /// `next` 链最多跟两跳，防止循环引用拖死启动。
+    private static let maxRedirects = 2
+
+    private(set) var rows: [CatalogBenchmarkProviderRow] = []
+    private(set) var period: String?
+    private(set) var fetchedAt: Date?
+    private(set) var isRefreshing = false
+
+    private let defaults: UserDefaults
+    private var loadTask: Task<Void, Never>?
+
+    static let shared = CatalogCacheBenchmarkStore()
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        restore()
+    }
+
+    /// 最近一次成功抓取的月份标签，例如 `2026-11`。
+    var periodLabel: String? { period }
+
+    private func restore() {
+        if let stored = defaults.data(forKey: Keys.payload),
+           let decoded = try? JSONDecoder().decode(StoredPayload.self, from: stored) {
+            rows = decoded.rows
+            period = decoded.period
+        }
+        fetchedAt = defaults.object(forKey: Keys.fetchedAt) as? Date
+    }
+
+    private struct StoredPayload: Codable {
+        var period: String
+        var rows: [CatalogBenchmarkProviderRow]
+    }
+
+    /// 到期才刷新（72 小时）；失败有冷却，429 不绕过。返回是否真的发了请求。
+    @discardableResult
+    func refreshIfNeeded(now: Date = Date()) async -> Bool {
+        if isRefreshing { return false }
+        if let backoff = defaults.object(forKey: Keys.backoffUntil) as? Date, now < backoff { return false }
+        if let fetchedAt, now.timeIntervalSince(fetchedAt) < Self.refreshInterval, !rows.isEmpty { return false }
+        return await refresh(now: now)
+    }
+
+    /// 强制刷新（测试与手动入口用）。绕过冷却与到期判断，仍遵守失败冷却。
+    @discardableResult
+    func refresh(now: Date = Date()) async -> Bool {
+        guard !isRefreshing else { return false }
+        isRefreshing = true
+        defer { isRefreshing = false }
+
+        var url = storedURL() ?? Self.knownPeriodURL
+        for _ in 0...Self.maxRedirects {
+            do {
+                let data = try await fetchData(url)
+                let parsed = try Self.parsePayload(data, fallbackPeriod: Self.periodLabel(from: url))
+                // `is_latest == false` 时下一期 URL 由 `next` 给出；继续跟。
+                let root = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+                let isLatest = (root?["is_latest"] as? Bool) ?? true
+                let nextPath = root?["next"] as? String
+                store(parsed, at: url, now: now)
+                if isLatest || nextPath == nil { return true }
+                guard let next = Self.resolve(nextPath, from: url) else { return true }
+                url = next
+            } catch {
+                defaults.set(now.addingTimeInterval(Self.failureCooldown), forKey: Keys.backoffUntil)
+                defaults.set(now, forKey: Keys.failedAt)
+                return false
+            }
+        }
+        // 跳满仍未到最新期：用已拿到的最后一期数据，不算失败。
+        return true
+    }
+
+    private func storedURL() -> URL? {
+        defaults.string(forKey: Keys.storedURL).flatMap(URL.init(string:))
+    }
+
+    private func fetchData(_ url: URL) async throws -> Data {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 30
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, response) = try await NetworkProxy.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+        return data
+    }
+
+    private func store(_ rows: [CatalogBenchmarkProviderRow], at url: URL, now: Date) {
+        guard let first = rows.first else { return }
+        self.rows = rows
+        self.period = first.periodLabel
+        self.fetchedAt = now
+        defaults.set(url.absoluteString, forKey: Keys.storedURL)
+        if let payload = try? JSONEncoder().encode(StoredPayload(period: first.periodLabel, rows: rows)) {
+            defaults.set(payload, forKey: Keys.payload)
+        }
+        defaults.set(now, forKey: Keys.fetchedAt)
+        defaults.removeObject(forKey: Keys.backoffUntil)
+    }
+
+    nonisolated static func parsePayload(
+        _ data: Data,
+        fallbackPeriod: String?
+    ) throws -> [CatalogBenchmarkProviderRow] {
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw PricingCatalogError.emptyFeed
+        }
+        let period = (root["period"] as? String) ?? fallbackPeriod ?? ""
+        return try CatalogBenchmarkPayloadParser.parse(data: data, period: period)
+    }
+
+    /// 解析下一期地址。`next` 为 nil / 空时停链。
+    ///
+    /// 绝对 URL 直接用；相对路径按 **series 根**拼接而不是 RFC 3986 标准解析——
+    /// base 是 `.../provider-cache-hit-rate/<period>/data.json`，标准解析会把
+    /// `2026-12/data.json` 拼进 `<period>/` 目录里（RFC 行为正确但语义错误）；
+    /// Requesty 的期次 URL 结构固定为「series 根 + 月份 + data.json」。
+    nonisolated static func resolve(_ next: String?, from url: URL) -> URL? {
+        guard let next, !next.isEmpty else { return nil }
+        if let absolute = URL(string: next), absolute.scheme != nil { return absolute }
+        // series 根 = scheme://host + 路径里最后一个七位月份段之前的部分。
+        // `pathComponents[0]` 是 "/"，joined 后带前导斜杠，补上 scheme 与 host 才是完整地址。
+        let components = url.pathComponents
+        var seriesPath: String?
+        for (index, component) in components.enumerated().reversed() {
+            if component.count == 7, component.hasPrefix("20"), component.contains("-") {
+                // pathComponents[0] 是根分隔符 "/"，跳过它再拼接，否则会出现 "//data/..."。
+                seriesPath = components[1..<index].joined(separator: "/")
+                break
+            }
+        }
+        if let seriesPath {
+            let scheme = url.scheme ?? "https"
+            let host = url.host ?? ""
+            return URL(string: scheme + "://" + host + "/" + seriesPath + "/" + next)
+        }
+        return URL(string: next, relativeTo: url)?.absoluteURL
+    }
+
+    nonisolated static func periodLabel(from url: URL) -> String? {
+        // …/provider-cache-hit-rate/2026-11/data.json → "2026-11"
+        for component in url.pathComponents.reversed() {
+            if component.count == 7, component.hasPrefix("20"), component.contains("-") {
+                return component
+            }
+        }
+        return nil
     }
 }

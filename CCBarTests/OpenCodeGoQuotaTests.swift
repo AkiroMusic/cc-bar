@@ -521,7 +521,7 @@ final class OpenCodeGoQuotaTests: XCTestCase {
     /// 默认命中率是产品决定值，不随公开样本漂移。
     /// 它与统计页 `cacheHitRate` 的分母不同（那里含未缓存 input），不要互相套用。
     func testCodingAssumptionsAreLockedValues() {
-        XCTAssertEqual(CatalogCacheAssumption.publicAverage, 0.9259)
+        XCTAssertEqual(CatalogCacheAssumption.publicAverage, 0.9280)
         XCTAssertEqual(CatalogCacheAssumption.sliderRange, 0...1)
         XCTAssertEqual(CatalogCacheAssumption.minimumCachedInputTokens, 1_000_000)
         XCTAssertEqual(CatalogCacheAssumption.minimumRequests, 50)
@@ -529,8 +529,8 @@ final class OpenCodeGoQuotaTests: XCTestCase {
     }
 
     /// 模型单价：input 3 / cache read 0.3 / cache write 3.75 / output 15。
-    /// - h = 0.9259 → effInput = 0.9259×0.3 + 0.0741×3.75 = 0.555645；
-    ///   unit = 0.75×0.555645 + 0.25×15 = 4.16673375
+    /// - h = 0.9280 → effInput = 0.9280×0.3 + 0.0720×3.75 = 0.5484；
+    ///   unit = 0.75×0.5484 + 0.25×15 = 4.1613
     /// - h = 1 → effInput = read，unit = 3.975
     /// - h = 0 → effInput = write，unit = 6.5625
     func testCodingUnitPriceUsesCacheReadWriteSplit() throws {
@@ -538,7 +538,7 @@ final class OpenCodeGoQuotaTests: XCTestCase {
         let unit = try XCTUnwrap(
             CatalogSort.codingUnitPrice(input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: 15, hitRate: h)
         )
-        XCTAssertEqual(unit, 4.16673375, accuracy: 0.0000001)
+        XCTAssertEqual(unit, 4.1613, accuracy: 0.000001)
         XCTAssertEqual(
             try XCTUnwrap(CatalogSort.codingUnitPrice(input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: 15, hitRate: 1)),
             3.975,
@@ -571,8 +571,8 @@ final class OpenCodeGoQuotaTests: XCTestCase {
         let unit = try XCTUnwrap(
             CatalogSort.codingUnitPrice(input: 0.15, cacheRead: 0.003, cacheWrite: nil, output: 0.6, hitRate: h)
         )
-        // effInput = 0.9259×0.003 + 0.0741×0.15 = 0.0138927；unit = 0.75×effInput + 0.25×0.6
-        XCTAssertEqual(unit, 0.160419525, accuracy: 0.0000001)
+        // effInput = 0.9280×0.003 + 0.0720×0.15 = 0.013584；unit = 0.75×effInput + 0.25×0.6
+        XCTAssertEqual(unit, 0.160188, accuracy: 0.000001)
         // 显式给出更高的 cache write 价会算出更高的单价，证明降级分支不是巧合。
         let withWrite = try XCTUnwrap(
             CatalogSort.codingUnitPrice(input: 0.15, cacheRead: 0.003, cacheWrite: 0.3, output: 0.6, hitRate: h)
@@ -756,7 +756,7 @@ final class OpenCodeGoQuotaTests: XCTestCase {
             requestCount: 60,
             excludedImplicitCachingGroups: 0
         )
-        let local = CatalogHitRateEstimate.evaluate(enough)
+        let local = CatalogHitRateEstimate.evaluate(enough, providerID: "anthropic")
         XCTAssertEqual(local.source, .localUsage)
         XCTAssertEqual(local.rate, 0.9, accuracy: 0.0000001)
         XCTAssertNil(local.fallbackReason)
@@ -767,9 +767,9 @@ final class OpenCodeGoQuotaTests: XCTestCase {
             requestCount: 60,
             excludedImplicitCachingGroups: 0
         )
-        let tokensFallback = CatalogHitRateEstimate.evaluate(fewTokens)
+        let tokensFallback = CatalogHitRateEstimate.evaluate(fewTokens, providerID: "anthropic")
         XCTAssertEqual(tokensFallback.source, .publicAverage)
-        XCTAssertEqual(tokensFallback.rate, CatalogCacheAssumption.publicAverage)
+        XCTAssertEqual(tokensFallback.rate, CatalogCacheBenchmarks.average(for: "anthropic") ?? 0)
         XCTAssertEqual(tokensFallback.fallbackReason, .insufficientTokens)
 
         let fewRequests = CatalogCacheSample(
@@ -778,13 +778,161 @@ final class OpenCodeGoQuotaTests: XCTestCase {
             requestCount: 3,
             excludedImplicitCachingGroups: 0
         )
-        let requestsFallback = CatalogHitRateEstimate.evaluate(fewRequests)
+        let requestsFallback = CatalogHitRateEstimate.evaluate(fewRequests, providerID: "anthropic")
         XCTAssertEqual(requestsFallback.source, .publicAverage)
         XCTAssertEqual(requestsFallback.fallbackReason, .insufficientRequests)
 
-        let none = CatalogHitRateEstimate.evaluate(.empty)
-        XCTAssertEqual(none.rate, CatalogCacheAssumption.publicAverage)
+        let none = CatalogHitRateEstimate.evaluate(.empty, providerID: "anthropic")
+        XCTAssertEqual(none.rate, CatalogCacheBenchmarks.average(for: "anthropic") ?? 0)
         XCTAssertEqual(none.fallbackReason, .noUsage)
+    }
+
+    /// 公开样本按供应商归档；只有同口径条目才进建议值均值，
+    /// 口径冲突或只有单点实测的供应商诚实声明不可用。
+    func testCacheBenchmarksArePerProvider() {
+        // anthropic：23 条同口径（Oct+Nov 两期 21 条 harness + arXiv + 官方示例），均值 0.9280；外加 provider 级展示条。
+        XCTAssertEqual(CatalogCacheBenchmarks.samples(for: "anthropic").count, 24)
+        XCTAssertEqual(
+            CatalogCacheBenchmarks.average(for: "anthropic") ?? 0,
+            CatalogCacheAssumption.publicAverage,
+            accuracy: 0.0001
+        )
+
+        // openai：2 条 Codex 观测 + 1 条 provider 级全 workload；只有「全部请求」同口径。
+        XCTAssertEqual(CatalogCacheBenchmarks.samples(for: "openai").count, 3)
+        XCTAssertEqual(CatalogCacheBenchmarks.average(for: "openai") ?? 0, 0.93, accuracy: 0.0000001)
+
+        // google：5 条口径彼此冲突（provider 级 45% vs coding benchmark 95%），
+        // 平均它们是伪科学，因此不给建议值。
+        XCTAssertEqual(CatalogCacheBenchmarks.samples(for: "google").count, 5)
+        XCTAssertNil(CatalogCacheBenchmarks.average(for: "google"))
+
+        // commandcode / openCodeGo：只有单点或口径不匹配的观测。
+        XCTAssertEqual(CatalogCacheBenchmarks.samples(for: "commandcode").count, 2)
+        XCTAssertNil(CatalogCacheBenchmarks.average(for: "commandcode"))
+        XCTAssertEqual(CatalogCacheBenchmarks.samples(for: "openCodeGo").count, 2)
+        XCTAssertNil(CatalogCacheBenchmarks.average(for: "openCodeGo"))
+
+        // 所有公开条目都应落在合理区间内，防止录入错误。
+        let all = CatalogCacheBenchmarks.samples(for: "anthropic")
+            + CatalogCacheBenchmarks.samples(for: "openai")
+            + CatalogCacheBenchmarks.samples(for: "google")
+            + CatalogCacheBenchmarks.samples(for: "commandcode")
+            + CatalogCacheBenchmarks.samples(for: "openCodeGo")
+        XCTAssertEqual(all.count, 36)
+        for entry in all {
+            XCTAssertTrue((0.4...1.0).contains(entry.hitRate), "\(entry.harness): \(entry.hitRate)")
+            XCTAssertFalse(entry.note.isEmpty)
+        }
+    }
+
+    /// 本机样本不足且供应商没有同口径公开样本时，估计结果必须声明不可用，
+    /// rate 只允许是全局冷启动起点。
+    func testHitRateEstimateDeclaresUnavailableWithoutProviderSample() {
+        let fewRequests = CatalogCacheSample(
+            cacheReadTokens: 900_000,
+            cacheCreationTokens: 100_000,
+            requestCount: 3,
+            excludedImplicitCachingGroups: 0
+        )
+        for provider in ["google", "commandcode", "openCodeGo"] {
+            let estimate = CatalogHitRateEstimate.evaluate(fewRequests, providerID: provider)
+            XCTAssertEqual(estimate.source, .unavailable, "provider: \(provider)")
+            XCTAssertEqual(estimate.rate, CatalogCacheAssumption.publicAverage)
+            XCTAssertEqual(estimate.fallbackReason, .insufficientRequests)
+        }
+
+        // openai 有同口径样本：建议值就是它本身，而不是全局起点。
+        let openAI = CatalogHitRateEstimate.evaluate(fewRequests, providerID: "openai")
+        XCTAssertEqual(openAI.source, .publicAverage)
+        XCTAssertEqual(openAI.rate, 0.93, accuracy: 0.0000001)
+    }
+
+    /// data.json 解析：rows 结构、0-1 区间校验、无对应页的 provider 忽略。
+    func testBenchmarkPayloadParsing() throws {
+        let json = """
+        {
+          "schemaVersion": 2,
+          "id": "provider-cache-hit-rate/2026-11",
+          "period": "2026-11",
+          "is_latest": true,
+          "next": null,
+          "rows": [
+            {"provider": "anthropic", "provider_label": "Anthropic", "cache_hit_rate": 0.8041},
+            {"provider": "vertex_gemini", "provider_label": "Vertex (Gemini)", "cache_hit_rate": 0.4521},
+            {"provider": "melious", "provider_label": "Melious", "cache_hit_rate": 0.9429},
+            {"provider": "bogus", "provider_label": "Bogus", "cache_hit_rate": "not-a-number"}
+          ]
+        }
+        """
+        let rows = try CatalogCacheBenchmarkStore.parsePayload(Data(json.utf8), fallbackPeriod: nil)
+        // melious 无对应页、bogus 脏数据被跳过。
+        XCTAssertEqual(Set(rows.map(\.providerKey)), ["anthropic", "vertex_gemini"])
+        let anthropicRow = try XCTUnwrap(rows.first { $0.providerKey == "anthropic" })
+        XCTAssertEqual(anthropicRow.displayLabel, "Anthropic")
+        XCTAssertEqual(anthropicRow.catalogSourceID, "anthropic")
+        XCTAssertEqual(anthropicRow.periodLabel, "2026-11")
+
+        let geminiRow = try XCTUnwrap(rows.first { $0.providerKey == "vertex_gemini" })
+        XCTAssertEqual(geminiRow.catalogSourceID, "google")
+        XCTAssertEqual(geminiRow.hitRate, 0.4521, accuracy: 0.0000001)
+    }
+
+    /// `next` 可以是绝对 URL，也可以是仓库根相对路径；空串 / nil 停链。
+    func testBenchmarkNextResolution() throws {
+        let base = URL(string: "https://www.requesty.ai/data/provider-cache-hit-rate/2026-11/data.json")!
+        XCTAssertNil(CatalogCacheBenchmarkStore.resolve(nil, from: base))
+        XCTAssertNil(CatalogCacheBenchmarkStore.resolve("", from: base))
+        XCTAssertEqual(
+            CatalogCacheBenchmarkStore.resolve("2026-12/data.json", from: base)?.absoluteString,
+            "https://www.requesty.ai/data/provider-cache-hit-rate/2026-12/data.json"
+        )
+        XCTAssertEqual(
+            CatalogCacheBenchmarkStore.resolve(
+                "https://www.requesty.ai/data/provider-cache-hit-rate/2026-12/data.json", from: base
+            ),
+            URL(string: "https://www.requesty.ai/data/provider-cache-hit-rate/2026-12/data.json")
+        )
+        // 从 URL 路径里还原月份标签。
+        XCTAssertEqual(CatalogCacheBenchmarkStore.periodLabel(from: base), "2026-11")
+    }
+
+    /// 远端行替换同 key 的内置 provider 级条目（不重复追加），新 key 追加到对应页；
+    /// agent 级实测（remoteKey == nil）不受影响；远端条目全部 inAverage == false，
+    /// 因此建议值均值不被自动抓取改变。
+    func testBenchmarkRemoteRowsReplaceAndAppend() {
+        let remote = [
+            CatalogBenchmarkProviderRow(
+                providerKey: "anthropic", displayLabel: "Anthropic", hitRate: 0.7999,
+                catalogSourceID: "anthropic", periodLabel: "2026-12"
+            ),
+            CatalogBenchmarkProviderRow(
+                providerKey: "bedrock", displayLabel: "Bedrock", hitRate: 0.872,
+                catalogSourceID: "anthropic", periodLabel: "2026-12"
+            ),
+        ]
+
+        let merged = CatalogCacheBenchmarks.samples(for: "anthropic", remote: remote)
+        // 内置 anthropic provider 级（remoteKey: "anthropic"）被替换，不再出现 0.8041。
+        XCTAssertFalse(merged.contains { $0.hitRate == 0.8041 })
+        XCTAssertEqual(merged.filter { $0.hitRate == 0.7999 }.count, 1)
+        // 新 key（bedrock）追加。
+        XCTAssertEqual(merged.filter { $0.harness == "Bedrock" }.count, 1)
+        // agent 级实测保留：Kilo Code 2026-11 仍在。
+        XCTAssertTrue(merged.contains { $0.harness == "Kilo Code" && $0.hitRate == 0.9563 })
+        // 远端条目全部不进均值。
+        XCTAssertTrue(merged.filter { $0.hitRate == 0.7999 || $0.hitRate == 0.872 }
+            .allSatisfy { !$0.inAverage })
+        // 建议值不受远端影响。
+        XCTAssertEqual(
+            CatalogCacheBenchmarks.average(for: "anthropic") ?? 0,
+            CatalogCacheAssumption.publicAverage,
+            accuracy: 0.0001
+        )
+
+        // 无远端数据时保持内置快照原样。
+        let bundled = CatalogCacheBenchmarks.samples(for: "anthropic")
+        XCTAssertTrue(bundled.contains { $0.hitRate == 0.8041 })
     }
 
     /// 模型族取 provider 前缀或首个 `-` 段；同族不同版本共用一个守卫组。
