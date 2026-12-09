@@ -54,6 +54,17 @@
 </p>
 
 <p align="center">
+  <img src="docs/Screenshots/statistics-pricing.png" width="400" alt="Models & Pricing">
+  <img src="docs/Screenshots/statistics-rankings-aa.png" width="400" alt="AA Intelligence Index"><br>
+  <sub>Models & Pricing (cache hit slider) · AA Intelligence Index</sub>
+</p>
+
+<p align="center">
+  <img src="docs/Screenshots/statistics-rankings-openrouter.png" width="400" alt="OpenRouter Usage Leaderboard"><br>
+  <sub>OpenRouter Usage Leaderboard</sub>
+</p>
+
+<p align="center">
   <img src="docs/Screenshots/settings.png" width="400" alt="Services & Accounts"><br>
   <sub>Services & Accounts Settings</sub>
 </p>

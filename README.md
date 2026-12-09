@@ -54,6 +54,17 @@
 </p>
 
 <p align="center">
+  <img src="docs/Screenshots/statistics-pricing.png" width="400" alt="模型价格与缓存命中">
+  <img src="docs/Screenshots/statistics-rankings-aa.png" width="400" alt="AA 智能指数榜"><br>
+  <sub>模型价格（缓存命中滑杆）· AA 智能指数榜</sub>
+</p>
+
+<p align="center">
+  <img src="docs/Screenshots/statistics-rankings-openrouter.png" width="400" alt="OpenRouter 用量榜"><br>
+  <sub>OpenRouter 真实用量榜</sub>
+</p>
+
+<p align="center">
   <img src="docs/Screenshots/settings.png" width="400" alt="服务与账号设置"><br>
   <sub>服务与账号设置</sub>
 </p>
