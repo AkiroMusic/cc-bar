@@ -31,26 +31,14 @@
   <a href="README.md">简体中文</a>
 </p>
 
-<p align="center">
-  <img src="docs/Screenshots/popover-light.png" width="360" alt="Popover Overview - Light Mode">
-  <img src="docs/Screenshots/popover-dark.png" width="360" alt="Popover Overview - Dark Mode"><br>
-  <sub>Menu bar, floating HUD, and Popover · Light / Dark mode</sub>
-</p>
-
 ---
 
 ## 📸 Screenshots
 
 <p align="center">
-  <img src="docs/Screenshots/statistics-overview.png" width="400" alt="Usage Overview">
-  <img src="docs/Screenshots/statistics-conversations.png" width="400" alt="Conversation Details"><br>
-  <sub>Usage Overview · Conversation Details</sub>
-</p>
-
-<p align="center">
-  <img src="docs/Screenshots/statistics-projects.png" width="400" alt="Project Analytics">
-  <img src="docs/Screenshots/statistics-quota.png" width="400" alt="Quota Page"><br>
-  <sub>Project Analytics · Quota Page</sub>
+  <img src="docs/Screenshots/statistics-pricing.png" width="400" alt="Models & Pricing">
+  <img src="docs/Screenshots/statistics-rankings-aa.png" width="400" alt="AA Intelligence Index"><br>
+  <sub>Models & Pricing (cache hit slider) · AA Intelligence Index</sub>
 </p>
 
 <p align="center">

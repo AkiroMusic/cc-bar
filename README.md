@@ -31,26 +31,14 @@
   <a href="README_EN.md">English</a>
 </p>
 
-<p align="center">
-  <img src="docs/Screenshots/popover-light.png" width="360" alt="Popover 总览 - 浅色模式">
-  <img src="docs/Screenshots/popover-dark.png" width="360" alt="Popover 总览 - 深色模式"><br>
-  <sub>菜单栏、桌面悬浮窗与 Popover · 浅色 / 深色模式</sub>
-</p>
-
 ---
 
 ## 📸 界面预览
 
 <p align="center">
-  <img src="docs/Screenshots/statistics-overview.png" width="400" alt="用量概览">
-  <img src="docs/Screenshots/statistics-conversations.png" width="400" alt="对话明细"><br>
-  <sub>用量概览 · 对话明细</sub>
-</p>
-
-<p align="center">
-  <img src="docs/Screenshots/statistics-projects.png" width="400" alt="项目分析">
-  <img src="docs/Screenshots/statistics-quota.png" width="400" alt="额度页"><br>
-  <sub>项目分析 · 额度页</sub>
+  <img src="docs/Screenshots/statistics-pricing.png" width="400" alt="模型价格与缓存命中">
+  <img src="docs/Screenshots/statistics-rankings-aa.png" width="400" alt="AA 智能指数榜"><br>
+  <sub>模型价格（缓存命中滑杆）· AA 智能指数榜</sub>
 </p>
 
 <p align="center">
