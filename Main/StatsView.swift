@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import Charts
+import UniformTypeIdentifiers
 
 // MARK: - StatsRange
 
@@ -400,6 +401,41 @@ private struct CursorHistoryRequest: Hashable {
     var range: Range<Date> { from..<to }
 }
 
+/// 侧栏 Pricing 项的拖放落位。
+///
+/// 拖动经过目标行时就地交换，`dropEntered` 里立即重排并回调，用户松手前就能看到最终顺序；
+/// 松手时不再重复提交。`dropUpdated` 返回 `.move` 让光标显示为可放置。
+private struct CatalogSourceDropDelegate: DropDelegate {
+    let target: ModelCatalogSource
+    let order: [ModelCatalogSource]
+    @Binding var dragged: ModelCatalogSource?
+    let onCommit: ([ModelCatalogSource]) -> Void
+
+    func dropEntered(info: DropInfo) {
+        guard let dragged, dragged != target,
+              let from = order.firstIndex(of: dragged),
+              let to = order.firstIndex(of: target)
+        else { return }
+        var next = order
+        next.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+        onCommit(next)
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragged = nil
+        return true
+    }
+
+    func dropExited(info: DropInfo) {
+        // 离开列表不清空：SwiftUI 在行间移动时也会触发 dropExited，
+        // 清空会让后续 dropEntered 失去来源。真正的清空在 performDrop。
+    }
+}
+
 // MARK: - StatsView
 
 struct StatsView: View {
@@ -425,6 +461,20 @@ struct StatsView: View {
     }
     /// 概览派生结果的同步缓存，见 `StatsOverviewCache`。
     @State private var overviewCache = StatsOverviewCache()
+    /// 侧栏 Pricing 拖拽中的项，nil 表示没有拖拽。
+    @State private var draggedCatalogSource: ModelCatalogSource?
+
+    /// 侧栏 Pricing 分组的当前顺序，来自设置。
+    private var orderedCatalogSources: [ModelCatalogSource] {
+        ModelCatalogSource.ordered(from: SettingsStore.shared.catalogSourceOrder)
+    }
+
+    /// 落位后写入设置。顺序没变就不写，避免无意义的 UserDefaults 写入。
+    private func commitCatalogOrder(_ newOrder: [ModelCatalogSource]) {
+        let raw = newOrder.map(\.rawValue)
+        guard raw != SettingsStore.shared.catalogSourceOrder else { return }
+        SettingsStore.shared.catalogSourceOrder = raw
+    }
     /// 时间线窗口视角全局统一，与历史周期的选择分别记忆。
     private var timelineWindow: QuotaLimitKind { session.timelineWindow }
     @State private var pendingNavigation: StatsNavigationRequest?
@@ -836,7 +886,7 @@ struct StatsView: View {
             // 与本地日志和额度周期都无关。每个数据源各占一项，直接点套餐名切换，
             // 不再在页内再放一层 provider 分段控件。
             sidebarGroup(title: "Pricing", chinese: "定价") {
-                ForEach(ModelCatalogSource.allCases) { source in
+                ForEach(orderedCatalogSources) { source in
                     sidebarItem(
                         english: source.label,
                         chinese: source.label,
@@ -846,6 +896,20 @@ struct StatsView: View {
                         session.modelsSource = source
                         viewMode = .models
                     }
+                    // 上下拖拽调整顺序，落位后写入设置。拖拽只改顺序，不切页。
+                    .onDrag {
+                        draggedCatalogSource = source
+                        return NSItemProvider(object: source.rawValue as NSString)
+                    }
+                    .onDrop(
+                        of: [.text],
+                        delegate: CatalogSourceDropDelegate(
+                            target: source,
+                            order: orderedCatalogSources,
+                            dragged: $draggedCatalogSource,
+                            onCommit: commitCatalogOrder
+                        )
+                    )
                 }
             }
 
@@ -4325,6 +4389,23 @@ enum ModelCatalogSource: String, CaseIterable, Identifiable, Hashable {
     var supportsTierAllowance: Bool { self == .openCodeGo }
 }
 
+extension ModelCatalogSource {
+    /// 按用户保存的顺序排列。未知原始值忽略，缺失的数据源按 `allCases` 顺序补在末尾，
+    /// 因此新增 provider 时老用户的顺序仍然有效，新项不会凭空消失。
+    static func ordered(from stored: [String]) -> [ModelCatalogSource] {
+        var seen = Set<ModelCatalogSource>()
+        var result: [ModelCatalogSource] = []
+        for raw in stored {
+            guard let source = ModelCatalogSource(rawValue: raw), seen.insert(source).inserted else { continue }
+            result.append(source)
+        }
+        for source in allCases where !seen.contains(source) {
+            result.append(source)
+        }
+        return result
+    }
+}
+
 /// 排序口径。全部按「性价比」降序：1 美元能买到的量与价格成反比，所以便宜的在最上、最贵的在最下。
 /// 条形长度与右侧数值始终取同一口径，避免两套刻度。
 enum CatalogSort: String, CaseIterable, Identifiable {
@@ -5006,13 +5087,39 @@ private struct ModelsPricingPanel: View {
     let estimate: CatalogHitRateEstimate
     let goStore: OpenCodeGoModelsStore
     let devStore: ModelsCatalogStore
+    /// 自动抓取的 provider 级命中率行；空数组表示还没有抓到（用内置快照）。
     let benchmarkRows: [CatalogBenchmarkProviderRow]
 
     /// 详情面板的当前模型。用 item 形式，nil 即关闭。
     @State private var detailModel: CatalogRowModel?
 
+    /// 已排好序的行与条形区间。拖动命中率滑杆时每帧都会重算 body，
+    /// 若把排序和取价留在 computed property 里，140 个模型每帧要做一次
+    /// O(n log n) 排序加两轮取价，滚动会掉帧。这里只在输入真正变化时更新。
+    @State private var ranked: RankedRows = .empty
+
+    /// 排序所需的全部输入。任一项变化才需要重算。
+    private struct RankingInput: Equatable {
+        var source: ModelCatalogSource
+        var sort: CatalogSort
+        var hitRate: Double
+        var tier: OpenCodeGoTier
+        /// 数据版本：价格目录或 Go 模型列表刷新后必须重排。
+        var dataVersion: Int
+    }
+
+    private struct RankedRows {
+        var chat: [CatalogRowModel] = []
+        var other: [CatalogRowModel] = []
+        var scaleMin: Double?
+        var scaleMax: Double?
+
+        static let empty = RankedRows()
+    }
+
     /// 当前数据源的全部行。Go 的月额度随档位重建，所以把 tier 也带进来。
-    private var allRows: [CatalogRowModel] {
+    /// 只在重算排序时调用，不在 body 求值路径上。
+    private func computeAllRows() -> [CatalogRowModel] {
         switch source {
         case .openCodeGo:
             return goStore.models.map { CatalogRowModel(go: $0, tier: tier) }
@@ -5022,16 +5129,54 @@ private struct ModelsPricingPanel: View {
         }
     }
 
-    /// 参与排名的 LLM。只包含有可比性价比的 chat 模型。
-    private var chatRows: [CatalogRowModel] {
-        CatalogRanking.rows(models: allRows.filter(\.isRankedLLM), sort: sort, cacheHitRate: cacheHitRate)
+    /// 排序输入的快照，用于判断是否需要重算。
+    private var rankingInput: RankingInput {
+        RankingInput(
+            source: source,
+            sort: sort,
+            hitRate: cacheHitRate,
+            tier: tier,
+            dataVersion: dataVersion
+        )
     }
 
-    /// 不参与排名的模型，按名称稳定排序。
-    private var otherRows: [CatalogRowModel] {
-        allRows
+    /// 价格数据的版本号：任一 store 刷新后自增，触发重排。
+    private var dataVersion: Int {
+        switch source {
+        case .openCodeGo: return goStore.models.count &* 1_000_003 &+ Int(goStore.fetchedAt?.timeIntervalSince1970 ?? 0)
+        default:
+            let catalog = devStore.catalogs[source.rawValue]
+            return (catalog?.models.count ?? 0) &* 1_000_003
+                &+ Int(devStore.fetchedAt?.timeIntervalSince1970 ?? 0)
+        }
+    }
+
+    /// 重算排序结果并写入 `ranked`。只有输入变化时才调用。
+    private func rebuildRanking() {
+        let all = computeAllRows()
+        let chat = CatalogRanking.rows(
+            models: all.filter(\.isRankedLLM),
+            sort: sort,
+            cacheHitRate: cacheHitRate
+        )
+        let other = all
             .filter { !$0.isRankedLLM }
             .sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
+        let values = chat.compactMap { sort.value(for: $0, cacheHitRate: cacheHitRate) }
+            .filter { $0.isFinite && $0 > 0 }
+        ranked = RankedRows(
+            chat: chat,
+            other: other,
+            scaleMin: values.min(),
+            scaleMax: values.max()
+        )
+    }
+
+    private var chatRows: [CatalogRowModel] { ranked.chat }
+    private var otherRows: [CatalogRowModel] { ranked.other }
+    private var scaleBounds: (min: Double, max: Double)? {
+        guard let lo = ranked.scaleMin, let hi = ranked.scaleMax else { return nil }
+        return (lo, hi)
     }
 
     /// 当前数据源实际支持的排序口径。月额度只有 OpenCode Go 有。
@@ -5039,15 +5184,6 @@ private struct ModelsPricingPanel: View {
         source.supportsTierAllowance
             ? CatalogSort.allCases
             : CatalogSort.allCases.filter { $0 != .allowance }
-    }
-
-    /// chat 模型在当前口径下的取值区间，供行内做 Min-Max 线性归一化。
-    /// 只统计画条的模型（排除免费 / 无价 / 非有限值），否则 min 会被 0 拉偏。
-    private var scaleBounds: (min: Double, max: Double)? {
-        let values = chatRows.compactMap { sort.value(for: $0, cacheHitRate: cacheHitRate) }
-            .filter { $0.isFinite && $0 > 0 }
-        guard let minValue = values.min(), let maxValue = values.max() else { return nil }
-        return (minValue, maxValue)
     }
 
     var body: some View {
@@ -5066,8 +5202,17 @@ private struct ModelsPricingPanel: View {
         // 面板每次进入都是新建视图，此时 `.onChange` 不会触发；若会话里留着
         // `.allowance`，models.dev 的所有行月额度都是 nil，会出现没有选中项、
         // 没有条形、数值列全是 `—` 的空壳页面。
-        .onAppear { normalizeSort(for: source) }
-        .onChange(of: source) { _, newSource in normalizeSort(for: newSource) }
+        .onAppear {
+            normalizeSort(for: source)
+            rebuildRanking()
+        }
+        .onChange(of: source) { _, newSource in
+            normalizeSort(for: newSource)
+            rebuildRanking()
+        }
+        // 排序、命中率、档位、数据刷新任一变化才重排；拖动滑杆时每帧都会触发，
+        // 但这里只有真正改变排序输入的帧才付出排序成本。
+        .onChange(of: rankingInput) { _, _ in rebuildRanking() }
     }
 
     /// 当前数据源不支持的排序口径落回默认值。
@@ -5153,8 +5298,10 @@ private struct ModelsPricingPanel: View {
                 VStack(alignment: .leading, spacing: 0) {
                     // LLM 区：独立的卡片。
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(chatRows.enumerated()), id: \.element.id) { index, model in
-                            if index > 0 {
+                        // 不用 Array(enumerated())：那会在每次 body 求值时新建整个数组，
+                        // 拖动命中率滑杆时等于每帧丢一次 diff 缓存。分隔线改由首元素判断。
+                        ForEach(chatRows) { model in
+                            if model.id != chatRows.first?.id {
                                 Divider().opacity(0.5)
                             }
                             CatalogModelRow(
@@ -5175,8 +5322,8 @@ private struct ModelsPricingPanel: View {
                             .padding(.top, 22)
 
                         LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(Array(otherRows.enumerated()), id: \.element.id) { index, model in
-                                if index > 0 {
+                            ForEach(otherRows) { model in
+                                if model.id != otherRows.first?.id {
                                     Divider().opacity(0.5)
                                 }
                                 CatalogModelRow(

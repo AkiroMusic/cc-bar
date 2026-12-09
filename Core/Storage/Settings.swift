@@ -381,6 +381,12 @@ final class SettingsStore {
         didSet { defaults.set(catalogCacheHitRate, forKey: Keys.catalogCacheHitRate) }
     }
 
+    /// 侧栏 Pricing 分组的显示顺序，存 `ModelCatalogSource` 原始值。
+    /// 空数组表示用默认序；未知值在读取时过滤，缺失项由 `orderedCatalogSources` 补齐。
+    var catalogSourceOrder: [String] {
+        didSet { defaults.set(catalogSourceOrder, forKey: Keys.catalogSourceOrder) }
+    }
+
     // 网络代理。key 与 `NetworkProxy.Keys` 共用：取数在后台直接读 UserDefaults，改完下一次请求即生效。
     var proxyMode: ProxyMode { didSet { defaults.set(proxyMode.rawValue, forKey: NetworkProxy.Keys.mode) } }
     var proxyType: ProxyType { didSet { defaults.set(proxyType.rawValue, forKey: NetworkProxy.Keys.type) } }
@@ -545,6 +551,7 @@ final class SettingsStore {
                 CatalogCacheAssumption.sliderRange.lowerBound),
             CatalogCacheAssumption.sliderRange.upperBound
         )
+        catalogSourceOrder = defaults.stringArray(forKey: Keys.catalogSourceOrder) ?? []
         proxyMode = defaults.string(forKey: NetworkProxy.Keys.mode).flatMap(ProxyMode.init(rawValue:)) ?? .system
         proxyType = defaults.string(forKey: NetworkProxy.Keys.type).flatMap(ProxyType.init(rawValue:)) ?? .http
         proxyHost = defaults.string(forKey: NetworkProxy.Keys.host) ?? ""
@@ -1006,6 +1013,7 @@ final class SettingsStore {
         static let showRecentConversations = "ccbar.settings.showRecentConversations"
         static let recentConversationLimit = "ccbar.settings.recentConversationLimit"
         static let catalogCacheHitRate = "ccbar.settings.catalogCacheHitRate"
+        static let catalogSourceOrder = "ccbar.settings.catalogSourceOrder"
         static let launchAtLogin = "ccbar.settings.launchAtLogin"
         static let appLanguage = "ccbar.settings.appLanguage"
         static let privacyMode = "ccbar.settings.privacyMode"
