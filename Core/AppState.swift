@@ -19,6 +19,12 @@ nonisolated struct AppTerminationError: Error, LocalizedError {
     }
 }
 
+/// 榜单页的数据源（Artificial Analysis / OpenRouter）。纯会话态。
+enum RankingsSource: Hashable {
+    case aa
+    case openRouter
+}
+
 /// 主窗口的浏览选择只在本次运行期间保留；切页和关闭窗口不清空，退出后不写盘。
 @Observable
 @MainActor
@@ -39,6 +45,8 @@ final class MainWindowSessionState {
     /// 模型页的数据源与排序口径。切页后保留，方便来回对比不同 provider。
     var modelsSource: ModelCatalogSource = .openCodeGo
     var modelsSort: CatalogSort = .codingValue
+    /// 榜单页当前展示的榜单（AA / OpenRouter）。会话态，不进 SettingsStore。
+    var rankingsSource: RankingsSource = .aa
     private var projectRankMetric: StatsRankMetric
 
     init() {

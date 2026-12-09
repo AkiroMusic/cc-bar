@@ -98,6 +98,11 @@
 		49C1EE03000000000001AABB /* dsh.svg in Resources */ = {isa = PBXBuildFile; fileRef = 49C1EE03000000000001AAAA /* dsh.svg */; };
 		49C1CC02000000000001AABB /* CommandCodeAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C1CC02000000000001AAAA /* CommandCodeAuth.swift */; };
 		49C1CC06000000000001AABB /* OpenCodeGoAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C1CC06000000000001AAAA /* OpenCodeGoAuth.swift */; };
+		49C5D11000000000001AABB /* AALeaderboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C5D11000000000001AAAA /* AALeaderboard.swift */; };
+		49C5D12000000000001AABB /* OpenRouterRankings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C5D12000000000001AAAA /* OpenRouterRankings.swift */; };
+		49C5D13000000000001AABB /* OpenRouterAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C5D13000000000001AAAA /* OpenRouterAuth.swift */; };
+		49C5D14000000000001AABB /* RankingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C5D14000000000001AAAA /* RankingsView.swift */; };
+		49C5D15000000000001AABB /* ModelRankingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C5D15000000000001AAAA /* ModelRankingsTests.swift */; };
 		49C1CC03000000000001AABB /* CommandCodeQuotaClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C1CC03000000000001AAAA /* CommandCodeQuotaClient.swift */; };
 		49C1CC07000000000001AABB /* OpenCodeGoQuotaClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C1CC07000000000001AAAA /* OpenCodeGoQuotaClient.swift */; };
 		49C1CC04000000000001AABB /* CommandCodeCredentialSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C1CC04000000000001AAAA /* CommandCodeCredentialSheet.swift */; };
@@ -254,6 +259,11 @@
 		49C1EE03000000000001AAAA /* dsh.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = dsh.svg; sourceTree = "<group>"; };
 		49C1CC02000000000001AAAA /* CommandCodeAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandCodeAuth.swift; sourceTree = "<group>"; };
 		49C1CC06000000000001AAAA /* OpenCodeGoAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenCodeGoAuth.swift; sourceTree = "<group>"; };
+		49C5D11000000000001AAAA /* AALeaderboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AALeaderboard.swift; sourceTree = "<group>"; };
+		49C5D12000000000001AAAA /* OpenRouterRankings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenRouterRankings.swift; sourceTree = "<group>"; };
+		49C5D13000000000001AAAA /* OpenRouterAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenRouterAuth.swift; sourceTree = "<group>"; };
+		49C5D14000000000001AAAA /* RankingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankingsView.swift; sourceTree = "<group>"; };
+		49C5D15000000000001AAAA /* ModelRankingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelRankingsTests.swift; sourceTree = "<group>"; };
 		49C1CC03000000000001AAAA /* CommandCodeQuotaClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandCodeQuotaClient.swift; sourceTree = "<group>"; };
 		49C1CC07000000000001AAAA /* OpenCodeGoQuotaClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenCodeGoQuotaClient.swift; sourceTree = "<group>"; };
 		49C1CC04000000000001AAAA /* CommandCodeCredentialSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandCodeCredentialSheet.swift; sourceTree = "<group>"; };
@@ -420,6 +430,7 @@
 				49C1B112000000000001AAAA /* Quota */,
 				49C1B15F000000000001AAAA /* Usage */,
 				49C1B15B000000000001AAAA /* Pricing */,
+				49C5D100000000000001AAAA /* Rankings */,
 				49C1B111000000000001AAAA /* Storage */,
 				49C1BD00000000000001AAAA /* Diagnostics */,
 			);
@@ -480,6 +491,7 @@
 				49C1D100000000000001AAAA /* AntigravityCredentials.swift */,
 				49C1CC02000000000001AAAA /* CommandCodeAuth.swift */,
 				49C1CC06000000000001AAAA /* OpenCodeGoAuth.swift */,
+				49C5D13000000000001AAAA /* OpenRouterAuth.swift */,
 				49C1B103000000000001AAAA /* CodexAuth.swift */,
 				49C1B104000000000001AAAA /* ClaudeAuth.swift */,
 				49C1B198000000000001AAAA /* ClaudeDesktopAuth.swift */,
@@ -568,6 +580,15 @@
 			path = Pricing;
 			sourceTree = "<group>";
 		};
+		49C5D100000000000001AAAA /* Rankings */ = {
+			isa = PBXGroup;
+			children = (
+				49C5D11000000000001AAAA /* AALeaderboard.swift */,
+				49C5D12000000000001AAAA /* OpenRouterRankings.swift */,
+			);
+			path = Rankings;
+			sourceTree = "<group>";
+		};
 		49C1B15F000000000001AAAA /* Usage */ = {
 			isa = PBXGroup;
 			children = (
@@ -609,6 +630,7 @@
 				49C1B161000000000001AAAA /* MainWindowRootView.swift */,
 				49C2AC03000000000001AAAA /* AppUpdateWindow.swift */,
 				49C1B162000000000001AAAA /* StatsView.swift */,
+				49C5D14000000000001AAAA /* RankingsView.swift */,
 				49C1B1F0000000000001AAAA /* StatsOverviewModel.swift */,
 				49C1B163000000000001AAAA /* DesignSystem.swift */,
 				49C1B164000000000001AAAA /* ConversationStatsView.swift */,
@@ -648,6 +670,7 @@
 				49C1BF02000000000001AAAA /* QuotaRefreshPlanTests.swift */,
 				49C1CC05000000000001AAAA /* CommandCodeQuotaTests.swift */,
 				49C1CC09000000000001AAAA /* OpenCodeGoQuotaTests.swift */,
+				49C5D15000000000001AAAA /* ModelRankingsTests.swift */,
 				49C1BF03000000000001AAAA /* ImportedCodexStoreTests.swift */,
 				49C1BF04000000000001AAAA /* ScannerIncrementalTests.swift */,
 				49C1BF05000000000001AAAA /* UsageEquivalenceTests.swift */,
@@ -910,6 +933,10 @@
 				49C1B157000000000001AABB /* PricingCatalogModels.swift in Sources */,
 				49C2B102000000000001AAAA /* PricingRules.swift in Sources */,
 				49C2B10A000000000001AAAA /* CatalogCodingValue.swift in Sources */,
+				49C5D11000000000001AABB /* AALeaderboard.swift in Sources */,
+				49C5D12000000000001AABB /* OpenRouterRankings.swift in Sources */,
+				49C5D13000000000001AABB /* OpenRouterAuth.swift in Sources */,
+				49C5D14000000000001AABB /* RankingsView.swift in Sources */,
 				49C2B104000000000001AAAA /* PricingRulesStore.swift in Sources */,
 				49C1B158000000000001AABB /* LiteLLMPricingDecoder.swift in Sources */,
 				49C1B159000000000001AABB /* ModelsDevPricingDecoder.swift in Sources */,
@@ -959,6 +986,7 @@
 				49C1BF02000000000001AABB /* QuotaRefreshPlanTests.swift in Sources */,
 				49C1CC05000000000001AABB /* CommandCodeQuotaTests.swift in Sources */,
 				49C1CC09000000000001AABB /* OpenCodeGoQuotaTests.swift in Sources */,
+				49C5D15000000000001AABB /* ModelRankingsTests.swift in Sources */,
 				49C1BF03000000000001AABB /* ImportedCodexStoreTests.swift in Sources */,
 				49C1BF04000000000001AABB /* ScannerIncrementalTests.swift in Sources */,
 				49C1BF05000000000001AABB /* UsageEquivalenceTests.swift in Sources */,

@@ -350,6 +350,8 @@ enum StatsViewMode: Hashable, CaseIterable {
     case quota
     /// 模型目录：OpenCode Go 公开端点 + models.dev 的 Claude / Codex / Gemini / Command Code。
     case models
+    /// 榜单：AA 智能指数榜 + OpenRouter 用量榜（数据源见 `RankingsSource`）。
+    case rankings
 
     /// 顶栏页面标题，与侧栏视图项同名。
     @MainActor
@@ -360,6 +362,7 @@ enum StatsViewMode: Hashable, CaseIterable {
         case .projects: return tr("Projects", "项目")
         case .quota: return tr("Quota", "额度")
         case .models: return tr("Models", "模型")
+        case .rankings: return tr("Rankings", "榜单")
         }
     }
 }
@@ -488,6 +491,9 @@ struct StatsView: View {
                 case .models:
                     ModelsView(source: $session.modelsSource, sort: $session.modelsSort)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                case .rankings:
+                    RankingsView(source: $session.rankingsSource)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -519,7 +525,7 @@ struct StatsView: View {
     /// 概览 / 额度页是卡片，静止时只靠间距与顶栏分开，内容滚到顶栏下方后才显示。
     private var showsTopBarDivider: Bool {
         switch viewMode {
-        case .conversations, .projects, .models: return true
+        case .conversations, .projects, .models, .rankings: return true
         case .overview, .quota: return canvasScrolled
         }
     }
@@ -547,7 +553,7 @@ struct StatsView: View {
             overviewContent(canvasWidth: canvasWidth, canvasHeight: canvasHeight, isWide: isWide)
         case .quota:
             quotaContent(isWide: isWide)
-        case .conversations, .projects, .models:
+        case .conversations, .projects, .models, .rankings:
             EmptyView()
         }
     }
@@ -842,6 +848,29 @@ struct StatsView: View {
                     }
                 }
             }
+
+            // 榜单组与定价组同性质：外部公开数据、与本地用量无关。
+            // 各榜单一项、直接点名称切换，不做拖拽排序。
+            sidebarGroup(title: "Rankings", chinese: "榜单") {
+                sidebarItem(
+                    english: "Artificial Analysis",
+                    chinese: "Artificial Analysis",
+                    icon: "trophy",
+                    active: viewMode == .rankings && session.rankingsSource == .aa
+                ) {
+                    session.rankingsSource = .aa
+                    viewMode = .rankings
+                }
+                sidebarItem(
+                    english: "OpenRouter",
+                    chinese: "OpenRouter",
+                    icon: "chart.line.uptrend.xyaxis",
+                    active: viewMode == .rankings && session.rankingsSource == .openRouter
+                ) {
+                    session.rankingsSource = .openRouter
+                    viewMode = .rankings
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -956,6 +985,9 @@ struct StatsView: View {
             }
             .buttonStyle(PopoverIconButtonStyle())
             .help(tr("Refresh local usage", "刷新本机用量"))
+        case .rankings:
+            // 数据期文案放页面面板内，顶栏不重复。
+            EmptyView()
         }
     }
 
@@ -2515,8 +2547,9 @@ struct StatsTopBar<Detail: View>: View {
     /// 顶栏可用宽度的实测值。
     @State private var availableWidth: CGFloat = 0
 
-    /// 额度页没有时间范围概念；模型页是远端公开目录，同样与用量时间无关。
-    private var showsRangeControls: Bool { mode != .quota && mode != .models }
+    /// 额度页没有时间范围概念；模型页是远端公开目录、榜单页是外部榜单，
+    /// 都与用量时间无关。
+    private var showsRangeControls: Bool { mode != .quota && mode != .models && mode != .rankings }
 
     /// 一行放不下时拆两行。可用宽度和一行宽度都来自探针；探针未测出前先按一行排，
     /// 避免常见的宽窗口首帧先闪一下两行。
@@ -3877,7 +3910,7 @@ enum StatsFormatter {
     }
 }
 
-/// 购买力条形图。
+/// 购买力条形图（模型页与 RANKINGS 榜单共用）。
 ///
 /// 长度表达「1 美元买到的 token 数」，颜色强化同一件事：
 /// **短条（贵）偏红 → 长条（划算）偏绿**。颜色由这根条自己的归一化值决定，
@@ -3885,7 +3918,7 @@ enum StatsFormatter {
 /// - 有高峰倍率的模型额外拆出一段**深红**，宽度 = `1 - 1/倍率`（×2 正好一半），
 ///   表示高峰时段买不到的那部分，固定在最左侧。
 /// - 无高峰倍率的模型整条就是按购买力取的颜色。
-private struct PeakAwareBar: View {
+struct PeakAwareBar: View {
     /// 总长度（0...1），已按 Min-Max 归一化到 0.05...0.95。
     let value: Double
     /// 短缺段占总长的比例（0...1）。0 表示没有高峰加价。
@@ -3995,7 +4028,7 @@ private struct CatalogDetailSheet: View {
                 .padding(18)
             }
         }
-        .frame(width: 460, height: 520)
+        .frame(width: 460, height: 600)
         .background(.regularMaterial)
     }
 
