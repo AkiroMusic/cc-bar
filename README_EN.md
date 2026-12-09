@@ -10,19 +10,24 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nanvon/cc-bar/releases/latest"><img alt="Latest Release" src="https://img.shields.io/github/v/release/nanvon/cc-bar?color=brightgreen"></a>
-  <img alt="Downloads" src="https://img.shields.io/github/downloads/nanvon/cc-bar/total?color=blue">
-  <a href="https://github.com/nanvon/cc-bar/releases/latest"><img alt="Latest Downloads" src="https://img.shields.io/github/downloads/nanvon/cc-bar/latest/total?label=latest%20downloads&color=blue"></a>
+  Personal fork of <a href="https://github.com/nanvon/cc-bar">nanvon/cc-bar</a>, maintained long-term by <a href="https://github.com/AkiroMusic">AkiroMusic</a> with its own feature additions (see <a href="#-fork-enhancements">Fork Enhancements</a>).
 </p>
 
 <p align="center">
-  <a href="https://github.com/nanvon/cc-bar/releases/latest">Download</a> ·
+  <a href="https://github.com/AkiroMusic/cc-bar/releases/latest"><img alt="Latest Release" src="https://img.shields.io/github/v/release/AkiroMusic/cc-bar?color=brightgreen"></a>
+  <img alt="Downloads" src="https://img.shields.io/github/downloads/AkiroMusic/cc-bar/total?color=blue">
+  <a href="https://github.com/AkiroMusic/cc-bar/releases/latest"><img alt="Latest Downloads" src="https://img.shields.io/github/downloads/AkiroMusic/cc-bar/latest/total?label=latest%20downloads&color=blue"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/AkiroMusic/cc-bar/releases/latest">Download</a> ·
   <a href="#-screenshots">Screenshots</a> ·
   <a href="#-service-support-matrix">Service Matrix</a> ·
   <a href="#-features">Features</a> ·
+  <a href="#-fork-enhancements">Fork Enhancements</a> ·
   <a href="#-data-and-privacy-security">Security</a> ·
   <a href="#-build-from-source">Build</a> ·
-  <a href="https://github.com/nanvon/cc-bar/issues">Issues</a> ·
+  <a href="https://github.com/AkiroMusic/cc-bar/issues">Issues</a> ·
   <a href="README.md">简体中文</a>
 </p>
 
@@ -73,6 +78,13 @@ cc-bar presents two types of data: **Subscription Quotas** queried from official
 
 ## ✨ Features
 
+### 🧩 Fork Enhancements
+Features maintained in this fork (not in upstream):
+
+* **Rankings page (RANKINGS)** — A new "Rankings" group in the statistics sidebar: the Artificial Analysis intelligence index is available out of the box; the OpenRouter usage leaderboard only needs your own API Key (stored in the local Keychain). Tap any model row for details with the index, pricing, speed and data source.
+* **True cache-aware cost sorting** — The Models page Coding sort now uses actual cache read / write prices instead of a fixed 75/25 estimate; the "Cache hit" slider adapts it to your scenario. Suggested hit rates average same-methodology public measurements per provider with reference data refreshed automatically; providers without public measurements are labeled honestly.
+* **Drag to reorder pricing sources** — Sources inside the sidebar "Pricing" group can be reordered by dragging; the order persists across launches.
+
 ### ⚡ Real-Time Quota & Status Monitoring
 * **Menu Bar & Desktop Floating HUD** — Primary, weekly, or dual-window menu bar display. The HUD snaps to screen edges, remembers position, and does not steal keyboard focus.
 * **Low Quota Notifications** — macOS system notifications when 5-hour, weekly, or billing cycle quotas drop below configured thresholds. Fires once per cycle; clicking opens usage analytics.
@@ -101,7 +113,7 @@ cc-bar presents two types of data: **Subscription Quotas** queried from official
 > **System Requirement**: macOS 14 (Sonoma) or later.<br>
 > **Prerequisites**: Relevant AI coding tools must be logged in at least once via their respective CLIs or desktop apps.
 
-1. Download the latest `CCBar.dmg` (or `CCBar.app.zip`) from the [Releases page](https://github.com/nanvon/cc-bar/releases/latest).
+1. Download the latest `CCBar.dmg` (or `CCBar.app.zip`) from the [Releases page](https://github.com/AkiroMusic/cc-bar/releases/latest).
 2. Open the DMG image and drag `CCBar.app` into your `/Applications` directory.
 
 Upgrading to a version with the in-app updater for the first time requires manual installation as described above. Subsequent updates can be viewed under Settings → General → Check for Updates, and installed automatically with restart by clicking "Download and Install".
@@ -145,7 +157,7 @@ Usage logs are parsed and stored locally. Quotas, Cursor remote metering, servic
 > If you have concerns about pre-compiled binaries, you are welcome to inspect the source code and [build from source](#-build-from-source).
 
 > [!NOTE]
-> **Reporting Issues**: Open Settings → General → Diagnostics → Export Diagnostic Logs. After confirmation, a zip bundle will be revealed in Finder; attach it to an [Issue](https://github.com/nanvon/cc-bar/issues). `summary.txt` inside the bundle is plaintext for easy review before sending.
+> **Reporting Issues**: Open Settings → General → Diagnostics → Export Diagnostic Logs. After confirmation, a zip bundle will be revealed in Finder; attach it to an [Issue](https://github.com/AkiroMusic/cc-bar/issues). `summary.txt` inside the bundle is plaintext for easy review before sending.
 
 ---
 
@@ -174,7 +186,7 @@ Before building, set up `SPARKLE_PUBLIC_ED_KEY` according to [Release Guide](doc
 
 ## 🔗 Related Projects
 
-Tools by the same author sharing the same quota calculation logic and design language:
+Tools by the upstream author (this repo is a personal fork of cc-bar) sharing the same quota calculation logic and design language:
 
 | Project | Platform | Tech Stack |
 | :--- | :--- | :--- |

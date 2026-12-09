@@ -10,19 +10,24 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nanvon/cc-bar/releases/latest"><img alt="Latest Release" src="https://img.shields.io/github/v/release/nanvon/cc-bar?color=brightgreen"></a>
-  <img alt="Downloads" src="https://img.shields.io/github/downloads/nanvon/cc-bar/total?color=blue">
-  <a href="https://github.com/nanvon/cc-bar/releases/latest"><img alt="Latest Downloads" src="https://img.shields.io/github/downloads/nanvon/cc-bar/latest/total?label=latest%20downloads&color=blue"></a>
+  本仓库是 <a href="https://github.com/nanvon/cc-bar">nanvon/cc-bar</a> 的个人 fork，由 <a href="https://github.com/AkiroMusic">AkiroMusic</a> 长期维护，并加入了自己的功能增强（见 <a href="#-fork-增强">Fork 增强</a>）。
 </p>
 
 <p align="center">
-  <a href="https://github.com/nanvon/cc-bar/releases/latest">下载安装</a> ·
+  <a href="https://github.com/AkiroMusic/cc-bar/releases/latest"><img alt="Latest Release" src="https://img.shields.io/github/v/release/AkiroMusic/cc-bar?color=brightgreen"></a>
+  <img alt="Downloads" src="https://img.shields.io/github/downloads/AkiroMusic/cc-bar/total?color=blue">
+  <a href="https://github.com/AkiroMusic/cc-bar/releases/latest"><img alt="Latest Downloads" src="https://img.shields.io/github/downloads/AkiroMusic/cc-bar/latest/total?label=latest%20downloads&color=blue"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/AkiroMusic/cc-bar/releases/latest">下载安装</a> ·
   <a href="#-界面预览">界面预览</a> ·
   <a href="#-服务支持矩阵">服务支持</a> ·
   <a href="#-核心特性">核心特性</a> ·
+  <a href="#-fork-增强">Fork 增强</a> ·
   <a href="#-数据与隐私安全">安全说明</a> ·
   <a href="#-从源码构建">从源码构建</a> ·
-  <a href="https://github.com/nanvon/cc-bar/issues">问题反馈</a> ·
+  <a href="https://github.com/AkiroMusic/cc-bar/issues">问题反馈</a> ·
   <a href="README_EN.md">English</a>
 </p>
 
@@ -73,6 +78,13 @@ cc-bar 展示两类数据：**订阅额度**通过各服务官方接口获取剩
 
 ## ✨ 核心特性
 
+### 🧩 Fork 增强
+本 fork 维护的功能增强（上游未包含）：
+
+* **榜单页（RANKINGS）** — 统计页侧栏新增「榜单」组：Artificial Analysis 智能指数榜免配置直接看，OpenRouter 真实用量榜粘贴自己的 API Key 即可（只存本机钥匙串）；点模型行弹出详情，展示指数、价格、速度与数据来源。
+* **真实缓存成本排序** — 模型页 Coding 口径按实际缓存读 / 写价格计算综合成本，不再用固定 75/25 估算法；「缓存命中」滑杆可按自己的场景调整，命中率建议值取该供应商公开实测的平均值并自动更新参考数据，没有公开实测的明确标注。
+* **定价数据源拖拽排序** — 侧栏「定价」组内各数据源可上下拖拽调整顺序，跨启动保留。
+
 ### ⚡ 实时配额与状态监控
 * **常驻菜单栏与桌面悬浮窗** — 支持主要窗口、周窗口或双窗口模式；桌面悬浮窗边缘吸附、位置记忆，不抢占键盘焦点。
 * **低额度系统通知** — 当 5 小时、周或计费周期额度低于设定阈值时发送 macOS 系统通知，同一周期仅提醒一次，点击通知直达用量统计。
@@ -101,7 +113,7 @@ cc-bar 展示两类数据：**订阅额度**通过各服务官方接口获取剩
 > **运行环境**：macOS 14 (Sonoma) 或更新版本。<br>
 > **前置条件**：相关 AI 编程工具需已在终端或桌面端完成至少一次登录。
 
-1. 进入 [Releases 页面](https://github.com/nanvon/cc-bar/releases/latest) 下载最新的 `CCBar.dmg`（或 `CCBar.app.zip`）。
+1. 进入 [Releases 页面](https://github.com/AkiroMusic/cc-bar/releases/latest) 下载最新的 `CCBar.dmg`（或 `CCBar.app.zip`）。
 2. 打开 DMG，将 `CCBar.app` 拖入 `/Applications` 文件夹即可。
 
 首次升级到含应用内更新器的版本，需要按上述步骤手动安装一次。此后可在「设置 → 通用 → 检查更新」查看更新内容，点击「下载并安装」后自动完成安装并重新启动。
@@ -145,7 +157,7 @@ cc-bar 展示两类数据：**订阅额度**通过各服务官方接口获取剩
 > 如果你对预编译二进制包有所顾虑，欢迎审阅完整源码并[从源码自主构建](#-从源码构建)。
 
 > [!NOTE]
-> **遇到问题怎么反馈**：打开「设置 → 通用 → 诊断 → 导出诊断日志」，确认提示后会生成一个 zip 并在 Finder 中选中，把它附在 [Issue](https://github.com/nanvon/cc-bar/issues) 里即可。包内的 `summary.txt` 是纯文本，发送前可以自己先打开看一眼。
+> **遇到问题怎么反馈**：打开「设置 → 通用 → 诊断 → 导出诊断日志」，确认提示后会生成一个 zip 并在 Finder 中选中，把它附在 [Issue](https://github.com/AkiroMusic/cc-bar/issues) 里即可。包内的 `summary.txt` 是纯文本，发送前可以自己先打开看一眼。
 
 ---
 
@@ -174,7 +186,7 @@ SPARKLE_PUBLIC_ED_KEY="你的更新公钥" ./scripts/build.sh
 
 ## 🔗 相关项目
 
-同作者系列工具，共享同一套配额口径与设计语言：
+上游作者的系列工具（本仓库是 cc-bar 的个人 fork），共享同一套配额口径与设计语言：
 
 | 项目 | 平台形态 | 技术栈 |
 | :--- | :--- | :--- |
