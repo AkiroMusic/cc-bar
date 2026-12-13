@@ -106,7 +106,9 @@ jobs:
       - name: 上传到 GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          # 不设 name:Release 标题沿用默认的 tag 名(如 v1.0.40)。
+          # 上游沿用默认 tag 名(如 v1.0.40)；个人 fork 的版本号与上游保持同步，
+          # 因此标题加 (fork) 区分，避免同名 tag 在两个仓库里看起来是同一份发布。
+          name: ${{ github.repository == 'nanvon/cc-bar' && github.ref_name || format('{0} (fork)', github.ref_name) }}
           body_path: dist/release-body.md
           # 先将产物上传到 draft，全部成功后才使 latest/appcast 对用户可见。
           draft: true
