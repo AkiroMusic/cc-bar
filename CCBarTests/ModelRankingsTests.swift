@@ -15,6 +15,7 @@ final class ModelRankingsTests: XCTestCase {
     override func tearDownWithError() throws {
         defaults.removePersistentDomain(forName: suiteName)
         OpenRouterAuth.loadOverride = nil
+        OpenRouterAuth.serviceOverride = nil
         suiteName = nil
         defaults = nil
     }
@@ -252,5 +253,41 @@ final class ModelRankingsTests: XCTestCase {
         XCTAssertTrue(window.url.absoluteString.contains("end_date=2026-12-08"))
         XCTAssertEqual(window.start, "2026-11-09")
         XCTAssertEqual(window.end, "2026-12-08")
+    }
+
+    // MARK: - OpenRouterAuth 钥匙串存取
+
+    /// 存取全程走注入的临时 service（`serviceOverride`），不触碰真实钥匙串项。
+    func testOpenRouterAuthSaveCreatesAndUpdatesInPlace() {
+        OpenRouterAuth.serviceOverride = "ccbar.tests.openrouter." + UUID().uuidString
+        defer {
+            OpenRouterAuth.deleteFromKeychain()
+            OpenRouterAuth.serviceOverride = nil
+        }
+        XCTAssertNil(OpenRouterAuth.loadFromKeychain())
+        XCTAssertTrue(OpenRouterAuth.saveToKeychain(apiKey: "sk-test-aaa"), "首次保存走新建")
+        XCTAssertEqual(OpenRouterAuth.loadFromKeychain(), "sk-test-aaa")
+        XCTAssertTrue(OpenRouterAuth.saveToKeychain(apiKey: "sk-test-bbb"), "已存在时原地更新，不删旧值")
+        XCTAssertEqual(OpenRouterAuth.loadFromKeychain(), "sk-test-bbb")
+    }
+
+    /// 无效 key 被拒时，已存值必须原样保留——sanitize 先于任何删除动作。
+    func testOpenRouterAuthInvalidKeyKeepsStoredValue() {
+        OpenRouterAuth.serviceOverride = "ccbar.tests.openrouter." + UUID().uuidString
+        defer {
+            OpenRouterAuth.deleteFromKeychain()
+            OpenRouterAuth.serviceOverride = nil
+        }
+        XCTAssertTrue(OpenRouterAuth.saveToKeychain(apiKey: "sk-test-aaa"))
+        XCTAssertFalse(OpenRouterAuth.saveToKeychain(apiKey: "short"))
+        XCTAssertEqual(OpenRouterAuth.loadFromKeychain(), "sk-test-aaa")
+    }
+
+    func testOpenRouterAuthDeleteRemovesItem() {
+        OpenRouterAuth.serviceOverride = "ccbar.tests.openrouter." + UUID().uuidString
+        defer { OpenRouterAuth.serviceOverride = nil }
+        XCTAssertTrue(OpenRouterAuth.saveToKeychain(apiKey: "sk-test-aaa"))
+        XCTAssertTrue(OpenRouterAuth.deleteFromKeychain())
+        XCTAssertNil(OpenRouterAuth.loadFromKeychain())
     }
 }

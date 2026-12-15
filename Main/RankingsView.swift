@@ -388,6 +388,7 @@ private struct OpenRouterKeyGuidance: View {
 
     @State private var hasStoredKey = false
     @State private var keyInput = ""
+    @State private var failureHint: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -440,6 +441,12 @@ private struct OpenRouterKeyGuidance: View {
                 )
                 .textFieldStyle(.roundedBorder)
 
+                if let failureHint {
+                    Text(failureHint)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.red)
+                }
+
                 HStack {
                     Spacer()
                     Button(tr("Save", "保存")) { saveKey() }
@@ -461,10 +468,25 @@ private struct OpenRouterKeyGuidance: View {
     }
 
     /// 保存成功后：清掉可能残留的失败冷却再刷新，避免错误 key 的修复路径被 1h 冷却锁死。
+    /// 失败必须提示：sanitize 拒绝与钥匙串写入失败是两回事，静默 return 会让用户以为已保存。
     private func saveKey() {
-        guard OpenRouterAuth.saveToKeychain(apiKey: keyInput) else { return }
+        if OpenRouterAuth.sanitizeKey(keyInput) == nil {
+            failureHint = tr(
+                "Key rejected: at least 10 printable ASCII characters.",
+                "Key 无效：至少 10 个可打印 ASCII 字符。"
+            )
+            return
+        }
+        guard OpenRouterAuth.saveToKeychain(apiKey: keyInput) else {
+            failureHint = tr(
+                "Keychain write failed. Try again.",
+                "写入钥匙串失败，请重试。"
+            )
+            return
+        }
         hasStoredKey = true
         keyInput = ""
+        failureHint = nil
         onKeyChanged()
         Task {
             store.clearBackoff()
@@ -695,10 +717,17 @@ private struct OpenRouterKeyManager: View {
     }
 
     private func save() {
-        guard OpenRouterAuth.saveToKeychain(apiKey: keyInput) else {
+        if OpenRouterAuth.sanitizeKey(keyInput) == nil {
             failureHint = tr(
                 "Key rejected: at least 10 printable ASCII characters.",
                 "Key 无效：至少 10 个可打印 ASCII 字符。"
+            )
+            return
+        }
+        guard OpenRouterAuth.saveToKeychain(apiKey: keyInput) else {
+            failureHint = tr(
+                "Keychain write failed. Try again.",
+                "写入钥匙串失败，请重试。"
             )
             return
         }
