@@ -530,25 +530,36 @@ final class OpenCodeGoQuotaTests: XCTestCase {
 
     /// 模型单价：input 3 / cache read 0.3 / cache write 3.75 / output 15。
     /// - h = 0.9280 → effInput = 0.9280×0.3 + 0.0720×3.75 = 0.5484；
-    ///   unit = 0.75×0.5484 + 0.25×15 = 4.1613
-    /// - h = 1 → effInput = read，unit = 3.975
-    /// - h = 0 → effInput = write，unit = 6.5625
+    ///   unit = (1−o)×0.5484 + o×15（o = 实测输出占比 0.004）= 0.6062064
+    /// - h = 1 → effInput = read，unit = 0.3588
+    /// - h = 0 → effInput = write，unit = 3.795
     func testCodingUnitPriceUsesCacheReadWriteSplit() throws {
         let h = CatalogCacheAssumption.publicAverage
         let unit = try XCTUnwrap(
             CatalogSort.codingUnitPrice(input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: 15, hitRate: h)
         )
-        XCTAssertEqual(unit, 4.1613, accuracy: 0.000001)
+        XCTAssertEqual(unit, 0.6062064, accuracy: 0.000001)
         XCTAssertEqual(
             try XCTUnwrap(CatalogSort.codingUnitPrice(input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: 15, hitRate: 1)),
-            3.975,
+            0.3588,
             accuracy: 0.0000001
         )
         XCTAssertEqual(
             try XCTUnwrap(CatalogSort.codingUnitPrice(input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: 15, hitRate: 0)),
-            6.5625,
+            3.795,
             accuracy: 0.0000001
         )
+    }
+
+    /// 输出权重取实测 Coding 负载占比（0.4%，arXiv 2611.20873 等四份独立样本），
+    /// Chat 口径保持声明性的 75:25。旧常量 0.75/0.25 把输出权重放大 ~60 倍，
+    /// 排序被输出价主导，与真实 Coding 负载的量级不符。
+    func testCodingWeightsComeFromMeasuredWorkload() {
+        XCTAssertEqual(CatalogCodingValue.outputShare, CatalogCacheAssumption.codingOutputShare)
+        XCTAssertEqual(CatalogCodingValue.outputShare, 0.004, accuracy: 0.0000001)
+        XCTAssertEqual(CatalogCodingValue.inputShare, 1 - CatalogCodingValue.outputShare, accuracy: 0.0000001)
+        XCTAssertEqual(CatalogSort.blendedInputShare, 0.75, accuracy: 0.0000001)
+        XCTAssertEqual(CatalogSort.blendedOutputShare, 0.25, accuracy: 0.0000001)
     }
 
     /// 纯函数把 h 夹到 0...1，不套用滑杆范围：h = 0 必须真的按全写计价，
@@ -571,8 +582,8 @@ final class OpenCodeGoQuotaTests: XCTestCase {
         let unit = try XCTUnwrap(
             CatalogSort.codingUnitPrice(input: 0.15, cacheRead: 0.003, cacheWrite: nil, output: 0.6, hitRate: h)
         )
-        // effInput = 0.9280×0.003 + 0.0720×0.15 = 0.013584；unit = 0.75×effInput + 0.25×0.6
-        XCTAssertEqual(unit, 0.160188, accuracy: 0.000001)
+        // effInput = 0.9280×0.003 + 0.0720×0.15 = 0.013584；unit = 0.996×effInput + 0.004×0.6
+        XCTAssertEqual(unit, 0.0159297, accuracy: 0.000001)
         // 显式给出更高的 cache write 价会算出更高的单价，证明降级分支不是巧合。
         let withWrite = try XCTUnwrap(
             CatalogSort.codingUnitPrice(input: 0.15, cacheRead: 0.003, cacheWrite: 0.3, output: 0.6, hitRate: h)
@@ -580,30 +591,31 @@ final class OpenCodeGoQuotaTests: XCTestCase {
         XCTAssertGreaterThan(withWrite, unit)
     }
 
-    /// 没有缓存报价时，Coding 退化为 Chat：任意 h 都得到 0.75×input + 0.25×output。
-    func testCodingWithoutCacheQuotesMatchesChat() throws {
+    /// 没有缓存报价时，Coding 仍按实测负载权重计价：(1−o)×input + o×output。
+    /// 与 Chat 的 75:25 刻意不同——Chat 是声明性假设，Coding 用实测占比。
+    func testCodingWithoutCacheQuotesUsesMeasuredShare() throws {
         for h in [0.0, 0.42, 1.0] {
             XCTAssertEqual(
                 try XCTUnwrap(CatalogSort.codingUnitPrice(input: 2, cacheRead: nil, cacheWrite: nil, output: 10, hitRate: h)),
-                4.0,
+                2.032,
                 accuracy: 0.0000001
             )
         }
-        // 只有 read、没有 write 且 input=2：h=0 时 effInput=2，仍等于 Chat。
+        // 只有 read、没有 write 且 input=2：h=0 时 effInput=2，同样是实测权重。
         XCTAssertEqual(
             try XCTUnwrap(CatalogSort.codingUnitPrice(input: 2, cacheRead: 0.2, cacheWrite: nil, output: 10, hitRate: 0)),
-            4.0,
+            2.032,
             accuracy: 0.0000001
         )
     }
 
     /// read 价缺失时 `effInput = input`，不能把缺失当 0。
-    /// 若把 read 当 0 参与加权，得到的是 2.575 而不是 4.0。
+    /// 若把 read 当 0 参与加权，得到的是 0.1396 而不是 2.032。
     func testCodingFallsBackToInputWhenCacheReadIsMissing() throws {
         let unit = try XCTUnwrap(
             CatalogSort.codingUnitPrice(input: 2, cacheRead: nil, cacheWrite: 1, output: 10, hitRate: 0.9)
         )
-        XCTAssertEqual(unit, 4.0, accuracy: 0.0000001, "缺 read 价时不能按 0 计入缓存成本")
+        XCTAssertEqual(unit, 2.032, accuracy: 0.0000001, "缺 read 价时不能按 0 计入缓存成本")
     }
 
     /// 缺 input 或 output 就是未知，不能当作 0 造出购买力。

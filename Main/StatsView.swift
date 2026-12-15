@@ -4557,6 +4557,7 @@ enum CatalogSort: String, CaseIterable, Identifiable {
         let unit = Self.codingUnitPrice(row, hitRate: hitRate)
         let unitText = unit.map { CatalogPriceFormat.plain($0) } ?? "—"
         let percent = String(format: "%.1f%%", CatalogCacheMix(hitRate: hitRate).hitRate * 100)
+        let outputPercent = String(format: "%.1f%%", CatalogCodingValue.outputShare * 100)
         let input = Self.sanitized(row.inputPrice)
         let output = Self.sanitized(row.outputPrice)
         let read = Self.sanitized(row.cacheReadPrice)
@@ -4570,13 +4571,13 @@ enum CatalogSort: String, CaseIterable, Identifiable {
         }
         if let w = write {
             return tr(
-                "Coding blend at \(percent) cache hit: \(percent) × cache read $\(CatalogPriceFormat.plain(r)) + the rest × cache write $\(CatalogPriceFormat.plain(w)), weighted 75:25 with output $\(CatalogPriceFormat.plain(o)) = $\(unitText) per million tokens.",
-                "代码口径按 \(percent) 缓存命中率：命中的 \(percent) 按缓存读取 $\(CatalogPriceFormat.plain(r))、其余按缓存写入 $\(CatalogPriceFormat.plain(w))，再与输出 $\(CatalogPriceFormat.plain(o)) 按 75:25 加权 = 每百万 token $\(unitText)。"
+                "Coding blend at \(percent) cache hit: \(percent) × cache read $\(CatalogPriceFormat.plain(r)) + the rest × cache write $\(CatalogPriceFormat.plain(w)), weighted with output $\(CatalogPriceFormat.plain(o)) at the measured \(outputPercent) coding output share = $\(unitText) per million tokens.",
+                "代码口径按 \(percent) 缓存命中率：命中的 \(percent) 按缓存读取 $\(CatalogPriceFormat.plain(r))、其余按缓存写入 $\(CatalogPriceFormat.plain(w))，再与输出 $\(CatalogPriceFormat.plain(o)) 按实测负载加权（输出占 \(outputPercent)）= 每百万 token $\(unitText)。"
             )
         }
         return tr(
-            "Coding blend at \(percent) cache hit: \(percent) × cache read $\(CatalogPriceFormat.plain(r)) + the rest at input $\(CatalogPriceFormat.plain(i)) (no cache write quote for this model), weighted 75:25 with output $\(CatalogPriceFormat.plain(o)) = $\(unitText) per million tokens. Cache writes may cost more than input.",
-            "代码口径按 \(percent) 缓存命中率：命中的 \(percent) 按缓存读取 $\(CatalogPriceFormat.plain(r))、其余按输入价 $\(CatalogPriceFormat.plain(i))（该模型没有缓存写入报价），再与输出 $\(CatalogPriceFormat.plain(o)) 按 75:25 加权 = 每百万 token $\(unitText)。实际写入可能比输入贵。"
+            "Coding blend at \(percent) cache hit: \(percent) × cache read $\(CatalogPriceFormat.plain(r)) + the rest at input $\(CatalogPriceFormat.plain(i)) (no cache write quote for this model), weighted with output $\(CatalogPriceFormat.plain(o)) at the measured \(outputPercent) coding output share = $\(unitText) per million tokens. Cache writes may cost more than input.",
+            "代码口径按 \(percent) 缓存命中率：命中的 \(percent) 按缓存读取 $\(CatalogPriceFormat.plain(r))、其余按输入价 $\(CatalogPriceFormat.plain(i))（该模型没有缓存写入报价），再与输出 $\(CatalogPriceFormat.plain(o)) 按实测负载加权（输出占 \(outputPercent)）= 每百万 token $\(unitText)。实际写入可能比输入贵。"
         )
     }
 
@@ -4743,11 +4744,12 @@ private struct CatalogSortBar: View {
     }
 
     private func helpText(for item: CatalogSort) -> String {
+        let outputPercent = String(format: "%.1f%%", CatalogCodingValue.outputShare * 100)
         switch item {
         case .codingValue:
             return tr(
-                "Cache-aware blend: input is split into cache reads and cache writes at the hit rate below, then weighted 75:25 with output. Closer to what coding sessions actually pay.",
-                "缓存感知口径：输入按下方命中率拆成缓存读取与缓存写入，再与输出按 75:25 加权。更接近代码对话的真实花费。"
+                "Cache-aware blend: input is split into cache reads and cache writes at the hit rate below, then weighted with output at the measured coding workload share (\(outputPercent) output). Closer to what coding sessions actually pay.",
+                "缓存感知口径：输入按下方命中率拆成缓存读取与缓存写入，再与输出按实测负载加权（输出占 \(outputPercent)）。更接近代码对话的真实花费。"
             )
         case .blendedValue:
             return tr(
@@ -4869,8 +4871,8 @@ private struct CatalogHitRateControl: View {
             )
         case .unavailable:
             localSection = tr(
-                "Your logs are not enough for a local estimate\(fallbackSuffix), and there is no same-methodology public sample for this provider. The slider keeps your own value; \(Int(CatalogCacheAssumption.publicAverage * 100))% is only the global starting point from the Claude ecosystem.",
-                "本机样本不足\(fallbackSuffix)，且该供应商没有同口径公开实测。滑杆保持你自己的值；\(Int(CatalogCacheAssumption.publicAverage * 100))% 只是来自 Claude 生态的全局起点。"
+                "Your logs are not enough for a local estimate\(fallbackSuffix), and there is no same-methodology public sample for this provider. The slider keeps your own value; \(Int(CatalogCacheAssumption.publicAverage * 100))% is only the global starting point from the Claude ecosystem. The public samples below use conflicting methodologies and are display-only.",
+                "本机样本不足\(fallbackSuffix)，且该供应商没有同口径公开实测。滑杆保持你自己的值；\(Int(CatalogCacheAssumption.publicAverage * 100))% 只是来自 Claude 生态的全局起点。下方公开样本的口径彼此冲突，仅供展示。"
             )
         }
 
@@ -4882,13 +4884,17 @@ private struct CatalogHitRateControl: View {
                 "该供应商暂无公开的按 harness 命中率实测。"
             )]
         } else {
+            let dataAttribution = tr(
+                "Sources: requesty.ai (CC BY 4.0), wokey.ai, etc. — see each entry's note.",
+                "来源：requesty.ai（CC BY 4.0）、wokey.ai 等，以各条目标注为准。"
+            )
             sampleLines = samples.map { entry in
                 let percent = String(format: "%.1f%%", entry.hitRate * 100)
                 return tr(
                     "\(entry.harness): \(percent) (\(entry.note))",
                     "\(entry.harness)：\(percent)（\(entry.note)）"
                 )
-            }
+            } + [dataAttribution]
         }
         let benchmarkIntro = tr(
             "Public measurements for \(source.label) (hit rate by source; entries marked non-average use a different methodology):",

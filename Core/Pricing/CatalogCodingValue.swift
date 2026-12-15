@@ -5,7 +5,8 @@ import Foundation
 // 模型页除「按标价混合」的 Chat 口径外，还有一个考虑缓存读写占比的 Coding 口径：
 // 一次请求里，输入侧 token 只有未命中部分按 input 价、命中部分按 cache read 价、
 // 写入部分按 cache write 价。命中率 h = read / (read + write)，先算有效输入单价，
-// 再按 75:25 与输出价加权，最后取倒数得到每美元 token 数。
+// 再按实测 Coding 负载的输入/输出占比（输出 ≈0.4%，见 `CatalogCacheAssumption.codingOutputShare`）
+// 与输出价加权，最后取倒数得到每美元 token 数。
 //
 // 本文件只放纯计算与样本聚合：
 // - `CatalogCacheAssumption`：假设值 / 滑杆范围 / 建议值门槛
@@ -226,7 +227,7 @@ nonisolated enum CatalogBenchmarkPayloadParser {
 
 /// Coding 口径用到的假设值。集中一处，便于调参与测试引用同一份数字。
 nonisolated enum CatalogCacheAssumption {
-    /// 全局冷启动起点：Claude 生态 14 条同口径实测的算术平均。
+    /// 全局冷启动起点：Claude 生态 23 条同口径实测的算术平均。
     ///
     /// 只在两种情况下被用作滑杆初值：本机样本不足且该供应商**没有**同口径公开样本
     /// （openai 之外的非 Anthropic 页），或设置里还没有存过任何值。
@@ -234,7 +235,7 @@ nonisolated enum CatalogCacheAssumption {
     /// 注意它与统计页 `UsageTotals.cacheHitRate` 的分母不同（后者含未缓存 input），
     /// 两处数字会差几个百分点，UI 需要同时给出解释。
     ///
-    /// 样本共 14 条，**两组的原始分母不同**：
+    /// 样本共 23 条（Oct 12 + Nov 9 + 精确口径 2），**原始分母不同**：
     /// - Requesty 2026-10 分 agent 实测，原始口径是 `cached_tokens / input_tokens`
     ///   （分母含未缓存 input）：Cline 0.9600、Roo Code 0.9557、GitHub Copilot 0.9545、
     ///   Cursor 0.9542、Pi 0.9458、Kilo Code 0.9382、OpenCode 0.9375、Hermes Agent 0.9278、
@@ -249,6 +250,11 @@ nonisolated enum CatalogCacheAssumption {
     /// 用户明确要求平均值；23 条的中位数 0.9382 与平均值相差约 1.0 个百分点，
     /// 两种取法不改变排序结论。
     static let publicAverage: Double = 0.9280
+    /// 实测 Coding 负载的 output token 占比。来源：arXiv 2611.20873《Re-Reading Is Not Free》
+    /// （Claude Code 十周真实用量，约 10 亿 token）实测 0.365%；另有三个独立个人样本
+    /// 0.27%–0.4%，量级一致。取上沿 0.4% 留余量；输入侧权重即 `1 − codingOutputShare`。
+    /// Chat 口径的 75:25 是声明性假设，与本值刻意不同（见 `CatalogSort.blendedInputShare`）。
+    static let codingOutputShare: Double = 0.004
     /// 滑杆允许的完整区间。纯函数同样把 h 夹到 0...1；`SettingsStore` 用这一份做持久化 clamp。
     /// 下界取 0：允许用户表达完全无缓存（0）或全命中（1）两种极端，便于验证公式退化。
     static let sliderRange: ClosedRange<Double> = 0...1
@@ -272,18 +278,20 @@ nonisolated struct CatalogCacheMix: Equatable, Sendable {
 }
 
 nonisolated enum CatalogCodingValue {
-    /// 输入/输出权重与 Chat 口径一致，保证两个口径只差在缓存这一层。
-    static let inputShare: Double = 0.75
-    static let outputShare: Double = 0.25
+    /// 输入/输出权重取实测 Coding 负载（`CatalogCacheAssumption.codingOutputShare`），
+    /// 不沿用 Chat 口径的固定 75:25——编程 agent 的输出占比实测约 0.4%，
+    /// 固定 25% 会把输出价权重放大数十倍，排序被输出价主导。
+    static let inputShare = 1 - CatalogCacheAssumption.codingOutputShare
+    static let outputShare = CatalogCacheAssumption.codingOutputShare
 
     /// Coding 综合单价：
     ///
     ///     effInput = h × cacheRead + (1 − h) × cacheWrite
-    ///     unit = 0.75 × effInput + 0.25 × output
+    ///     unit = (1 − o) × effInput + o × output   （o = 实测输出占比，约 0.4%）
     ///
     /// 降级规则：
     /// - 缺 cache write 价：未命中部分按 input 价计，即 `h × read + (1 − h) × input`
-    /// - 缺 cache read 价：无法区分缓存，`effInput = input`（退化为 Chat）
+    /// - 缺 cache read 价：无法区分缓存，`effInput = input`（权重仍是实测口径）
     /// - 缺 input 或 output：返回 nil，未知不能当作 0
     static func unitPrice(
         input: Double?,
@@ -611,7 +619,7 @@ final class CatalogCacheBenchmarkStore {
         var rows: [CatalogBenchmarkProviderRow]
     }
 
-    /// 到期才刷新（72 小时）；失败有冷却，429 不绕过。返回是否真的发了请求。
+    /// 到期才刷新（24 小时）；失败有冷却，429 不绕过。返回是否真的发了请求。
     @discardableResult
     func refreshIfNeeded(now: Date = Date()) async -> Bool {
         if isRefreshing { return false }

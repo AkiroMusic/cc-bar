@@ -81,7 +81,7 @@ cc-bar presents two types of data: **Subscription Quotas** queried from official
 Features maintained in this fork (not in upstream):
 
 * **Rankings page (RANKINGS)** — A new "Rankings" group in the statistics sidebar: the Artificial Analysis intelligence index is available out of the box; the OpenRouter usage leaderboard only needs your own API Key (stored in the local Keychain). Tap any model row for details with the index, pricing, speed and data source.
-* **True cache-aware cost sorting** — The Models page Coding sort now uses actual cache read / write prices instead of a fixed 75/25 estimate; the "Cache hit" slider adapts it to your scenario. Suggested hit rates average same-methodology public measurements per provider with reference data refreshed automatically; providers without public measurements are labeled honestly.
+* **Cache-aware cost estimate sorting** — The Models page Coding sort estimates blended cost from the cache hit rate and a measured coding workload (output share ≈ 0.4%) instead of a fixed ratio blend; the "Cache hit" slider adapts it to your scenario. Suggested hit rates average same-methodology public measurements per provider with reference data refreshed automatically; providers without public measurements are labeled honestly.
 * **Drag to reorder pricing sources** — Sources inside the sidebar "Pricing" group can be reordered by dragging; the order persists across launches.
 
 ### ⚡ Real-Time Quota & Status Monitoring
