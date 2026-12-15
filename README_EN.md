@@ -165,7 +165,7 @@ Usage logs are parsed and stored locally. Quotas, Cursor remote metering, servic
 Requires full Xcode installation (Command Line Tools alone cannot compile SwiftUI asset catalogs).
 
 ### Local Debugging
-Open `ccbar.xcodeproj` in Xcode, select the `ccbar` scheme, choose "My Mac" as the target destination, and press <kbd>⌘</kbd> + <kbd>R</kbd> to run.
+Open `ccbar.xcodeproj` in Xcode, select the `ccbar` scheme, choose "My Mac" as the target destination, and press <kbd>⌘</kbd> + <kbd>R</kbd> to run. The project signs ad-hoc by default; to keep Keychain authorizations stable with a local signing identity, create a gitignored `LocalSigning.xcconfig` that overrides the identity — see [docs/打包发布.md](docs/打包发布.md).
 
 ### Building a Release Package
 ```bash

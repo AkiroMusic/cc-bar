@@ -1,0 +1,7 @@
+// 本机签名身份覆盖层（App Target Debug / Release 共用）。
+// 默认 ad-hoc（`-`，等价 Xcode 的 "Sign to Run Locally"）；本机如需稳定钥匙串
+// ACL 的自签名身份，创建 gitignored 的 LocalSigning.xcconfig 覆盖：
+//   CODE_SIGN_IDENTITY[sdk=macosx*] = <你的身份>
+// scripts/build.sh 打包不经过这里：它显式关闭签名后再逐层 ad-hoc 签名。
+CODE_SIGN_IDENTITY[sdk=macosx*] = -
+#include? "LocalSigning.xcconfig"

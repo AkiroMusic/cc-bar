@@ -165,7 +165,7 @@ cc-bar 展示两类数据：**订阅额度**通过各服务官方接口获取剩
 需要完整版 Xcode（仅 Command Line Tools 无法构建 SwiftUI 资产）。
 
 ### 本地日常调试
-在 Xcode 中打开 `ccbar.xcodeproj`，Scheme 选择 `ccbar`，目标设备选「My Mac」，按下 <kbd>⌘</kbd> + <kbd>R</kbd> 运行。
+在 Xcode 中打开 `ccbar.xcodeproj`，Scheme 选择 `ccbar`，目标设备选「My Mac」，按下 <kbd>⌘</kbd> + <kbd>R</kbd> 运行。工程默认 ad-hoc 签名；本机如需稳定的钥匙串授权（自签名身份），创建 gitignored 的 `LocalSigning.xcconfig` 覆盖签名身份即可，见 [docs/打包发布.md](docs/打包发布.md)。
 
 ### 打包正式 Release
 ```bash

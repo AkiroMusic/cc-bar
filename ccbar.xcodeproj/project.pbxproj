@@ -355,6 +355,7 @@
 		49C1BF0A000000000001AAAA /* ConversationProjectResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationProjectResolverTests.swift; sourceTree = "<group>"; };
 		49C1BB03000000000001AAAA /* ProjectUsageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectUsageTests.swift; sourceTree = "<group>"; };
 		49C1B301000000000001AAAA /* CCBarTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CCBarTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		49C1CC1000000000000FAAAA /* BaseSigning.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = BaseSigning.xcconfig; sourceTree = "<group>"; };
 		49C1B3F0000000000001AAAA /* codex-fast-scan.jsonl */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "codex-fast-scan.jsonl"; sourceTree = "<group>"; };
 		49C1B3F1000000000001AAAA /* claude-fast-scan.jsonl */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "claude-fast-scan.jsonl"; sourceTree = "<group>"; };
 		49C2AD01000000000001AAAA /* QuotaAlertModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotaAlertModels.swift; sourceTree = "<group>"; };
@@ -397,6 +398,7 @@
 				4931AC432FC02A4200EE598C /* Core */,
 				49C1B170000000000001AAAA /* Floating */,
 				4931AC4E2FC02A4200EE598C /* Info.plist */,
+				49C1CC1000000000000FAAAA /* BaseSigning.xcconfig */,
 				49C1B160000000000001AAAA /* Main */,
 				4931AC512FC02A4200EE598C /* MenuBar */,
 				49C1B180000000000001AAAA /* Onboarding */,
@@ -1151,11 +1153,11 @@
 		};
 		4931AC3C2FC029A100EE598C /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 49C1CC1000000000000FAAAA /* BaseSigning.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = CCBar.entitlements;
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Akiro Local Signing";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = "$(MARKETING_VERSION)";
@@ -1185,11 +1187,11 @@
 		};
 		4931AC3D2FC029A100EE598C /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 49C1CC1000000000000FAAAA /* BaseSigning.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = CCBar.entitlements;
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Akiro Local Signing";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = "$(MARKETING_VERSION)";

@@ -54,6 +54,7 @@ scan-state.json
 usage-rollup.json
 
 # Archives / signing artifacts
+LocalSigning.xcconfig
 *.xcarchive
 *.ipa
 *.dSYM/
