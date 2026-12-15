@@ -52,10 +52,27 @@ final class CommandCodeQuotaTests: XCTestCase {
     }
 
     func testRealEnvironmentDetection() throws {
+        // 测试宿主与已安装 App 的签名不同，直接探测真实钥匙串会弹授权框阻塞（单测曾挂 40 分钟）。
+        // 这里把钥匙串腿锚定为「无」，文件 / 环境变量两腿仍探测真实环境；钥匙串腿单独测分类。
+        CommandCodeAuth.keychainLoadOverride = { nil }
+        defer { CommandCodeAuth.keychainLoadOverride = nil }
         guard let session = CommandCodeAuth.load(preference: .automatic) else {
             throw XCTSkip("当前环境未检测到 Command Code 凭据，跳过本机环境检测")
         }
-        XCTAssertTrue(session.source == .pi || session.source == .opencode || session.source == .commandCodeCLI || session.source == .environment)
+        XCTAssertTrue(
+            session.source == .pi || session.source == .opencode
+                || session.source == .commandCodeCLI || session.source == .environment,
+            "意外来源：\(session.source.rawValue)"
+        )
+    }
+
+    /// 钥匙串腿用注入值验证来源分类，不触碰真实钥匙串。
+    func testManualKeychainSourceClassification() {
+        CommandCodeAuth.keychainLoadOverride = { "cc_live_keychain_token_123" }
+        defer { CommandCodeAuth.keychainLoadOverride = nil }
+        let session = CommandCodeAuth.load(preference: .manual)
+        XCTAssertEqual(session?.source, .manualKeychain)
+        XCTAssertEqual(session?.accessToken, "cc_live_keychain_token_123")
     }
 
     func testWhoamiParsing() throws {

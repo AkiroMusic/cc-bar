@@ -50,6 +50,11 @@ enum CommandCodeAuth {
     private static let keychainService = "com.nanvon.ccbar.command-code"
     private static let keychainAccount = "primary"
 
+    /// 测试注入点：nil 时读真实钥匙串。测试宿主与已安装 App 的签名不同，
+    /// 读取用户已保存的条目会触发钥匙串授权弹窗并阻塞测试
+    /// （与 `OpenRouterAuth.loadOverride` 同一问题、同一解法）。
+    nonisolated(unsafe) static var keychainLoadOverride: (@Sendable () -> String?)?
+
     static func load(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         preference: CommandCodeCredentialPreference = .automatic
@@ -157,6 +162,7 @@ enum CommandCodeAuth {
     // MARK: - Keychain 存取
 
     static func loadFromKeychain() -> String? {
+        if let keychainLoadOverride { return keychainLoadOverride() }
         let query: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: keychainService,
