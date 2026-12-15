@@ -579,6 +579,7 @@ final class QuotaParsingTests: XCTestCase {
                 isActive: nil
             ),
             secondaryLimit: fresh.secondaryLimit,
+            planType: nil,
             fetchedAt: fetchedAt.addingTimeInterval(-300)
         )
         XCTAssertNil(fresh.preservingFutureResetDates(from: legacyCached, now: fetchedAt).primaryWindow?.resetsAt)
