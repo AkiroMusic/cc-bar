@@ -83,6 +83,7 @@ Features maintained in this fork (not in upstream):
 * **Rankings page (RANKINGS)** — A new "Rankings" group in the statistics sidebar: the Artificial Analysis intelligence index is available out of the box; the OpenRouter usage leaderboard only needs your own API Key (stored in the local Keychain). Tap any model row for details with the index, pricing, speed and data source.
 * **Cache-aware cost estimate sorting** — The Models page Coding sort estimates blended cost from the cache hit rate and a measured coding workload (output share ≈ 0.4%) instead of a fixed ratio blend; the "Cache hit" slider adapts it to your scenario. Suggested hit rates average same-methodology public measurements per provider with reference data refreshed automatically; providers without public measurements are labeled honestly.
 * **Drag to reorder pricing sources** — Sources inside the sidebar "Pricing" group can be reordered by dragging; the order persists across launches.
+* **Math notes page** — The sidebar "Math → Formulas" reference at the bottom collects every formula in use — purchasing power, Chat/Coding blends, suggested hit rates, bar normalization — with data sources; numbers interpolate from code constants and formulas are selectable to copy.
 
 ### ⚡ Real-Time Quota & Status Monitoring
 * **Menu Bar & Desktop Floating HUD** — Primary, weekly, or dual-window menu bar display. The HUD snaps to screen edges, remembers position, and does not steal keyboard focus.

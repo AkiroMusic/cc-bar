@@ -353,6 +353,8 @@ enum StatsViewMode: Hashable, CaseIterable {
     case models
     /// 榜单：AA 智能指数榜 + OpenRouter 用量榜（数据源见 `RankingsSource`）。
     case rankings
+    /// 数学说明：模型页口径、命中率建议值与条形映射的公式与数据来源，纯静态参考页。
+    case math
 
     /// 顶栏页面标题，与侧栏视图项同名。
     @MainActor
@@ -364,6 +366,7 @@ enum StatsViewMode: Hashable, CaseIterable {
         case .quota: return tr("Quota", "额度")
         case .models: return tr("Models", "模型")
         case .rankings: return tr("Rankings", "榜单")
+        case .math: return tr("Math", "数学")
         }
     }
 }
@@ -544,6 +547,9 @@ struct StatsView: View {
                 case .rankings:
                     RankingsView(source: $session.rankingsSource)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                case .math:
+                    MathNotesView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -575,7 +581,7 @@ struct StatsView: View {
     /// 概览 / 额度页是卡片，静止时只靠间距与顶栏分开，内容滚到顶栏下方后才显示。
     private var showsTopBarDivider: Bool {
         switch viewMode {
-        case .conversations, .projects, .models, .rankings: return true
+        case .conversations, .projects, .models, .rankings, .math: return true
         case .overview, .quota: return canvasScrolled
         }
     }
@@ -603,7 +609,7 @@ struct StatsView: View {
             overviewContent(canvasWidth: canvasWidth, canvasHeight: canvasHeight, isWide: isWide)
         case .quota:
             quotaContent(isWide: isWide)
-        case .conversations, .projects, .models, .rankings:
+        case .conversations, .projects, .models, .rankings, .math:
             EmptyView()
         }
     }
@@ -935,6 +941,18 @@ struct StatsView: View {
                     viewMode = .rankings
                 }
             }
+
+            // 数学说明组：口径与公式的静态参考页，不依赖任何数据链路，放侧栏最底部。
+            sidebarGroup(title: "Math", chinese: "数学") {
+                sidebarItem(
+                    english: "Formulas",
+                    chinese: "公式",
+                    icon: "function",
+                    active: viewMode == .math
+                ) {
+                    viewMode = .math
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -1051,6 +1069,9 @@ struct StatsView: View {
             .help(tr("Refresh local usage", "刷新本机用量"))
         case .rankings:
             // 数据期文案放页面面板内，顶栏不重复。
+            EmptyView()
+        case .math:
+            // 说明都在页面面板内，顶栏不重复。
             EmptyView()
         }
     }
@@ -2611,9 +2632,9 @@ struct StatsTopBar<Detail: View>: View {
     /// 顶栏可用宽度的实测值。
     @State private var availableWidth: CGFloat = 0
 
-    /// 额度页没有时间范围概念；模型页是远端公开目录、榜单页是外部榜单，
+    /// 额度页没有时间范围概念；模型页是远端公开目录、榜单页是外部榜单、数学页是静态说明，
     /// 都与用量时间无关。
-    private var showsRangeControls: Bool { mode != .quota && mode != .models && mode != .rankings }
+    private var showsRangeControls: Bool { mode != .quota && mode != .models && mode != .rankings && mode != .math }
 
     /// 一行放不下时拆两行。可用宽度和一行宽度都来自探针；探针未测出前先按一行排，
     /// 避免常见的宽窗口首帧先闪一下两行。

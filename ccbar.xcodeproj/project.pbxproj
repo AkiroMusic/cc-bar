@@ -102,6 +102,7 @@
 		49C5D12000000000001AABB /* OpenRouterRankings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C5D12000000000001AAAA /* OpenRouterRankings.swift */; };
 		49C5D13000000000001AABB /* OpenRouterAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C5D13000000000001AAAA /* OpenRouterAuth.swift */; };
 		49C5D14000000000001AABB /* RankingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C5D14000000000001AAAA /* RankingsView.swift */; };
+		49C5D16000000000001AABB /* MathNotesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C5D16000000000001AAAA /* MathNotesView.swift */; };
 		49C5D15000000000001AABB /* ModelRankingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C5D15000000000001AAAA /* ModelRankingsTests.swift */; };
 		49C1CC03000000000001AABB /* CommandCodeQuotaClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C1CC03000000000001AAAA /* CommandCodeQuotaClient.swift */; };
 		49C1CC07000000000001AABB /* OpenCodeGoQuotaClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C1CC07000000000001AAAA /* OpenCodeGoQuotaClient.swift */; };
@@ -263,6 +264,7 @@
 		49C5D12000000000001AAAA /* OpenRouterRankings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenRouterRankings.swift; sourceTree = "<group>"; };
 		49C5D13000000000001AAAA /* OpenRouterAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenRouterAuth.swift; sourceTree = "<group>"; };
 		49C5D14000000000001AAAA /* RankingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankingsView.swift; sourceTree = "<group>"; };
+		49C5D16000000000001AAAA /* MathNotesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MathNotesView.swift; sourceTree = "<group>"; };
 		49C5D15000000000001AAAA /* ModelRankingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelRankingsTests.swift; sourceTree = "<group>"; };
 		49C1CC03000000000001AAAA /* CommandCodeQuotaClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandCodeQuotaClient.swift; sourceTree = "<group>"; };
 		49C1CC07000000000001AAAA /* OpenCodeGoQuotaClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenCodeGoQuotaClient.swift; sourceTree = "<group>"; };
@@ -633,6 +635,7 @@
 				49C2AC03000000000001AAAA /* AppUpdateWindow.swift */,
 				49C1B162000000000001AAAA /* StatsView.swift */,
 				49C5D14000000000001AAAA /* RankingsView.swift */,
+				49C5D16000000000001AAAA /* MathNotesView.swift */,
 				49C1B1F0000000000001AAAA /* StatsOverviewModel.swift */,
 				49C1B163000000000001AAAA /* DesignSystem.swift */,
 				49C1B164000000000001AAAA /* ConversationStatsView.swift */,
@@ -939,6 +942,7 @@
 				49C5D12000000000001AABB /* OpenRouterRankings.swift in Sources */,
 				49C5D13000000000001AABB /* OpenRouterAuth.swift in Sources */,
 				49C5D14000000000001AABB /* RankingsView.swift in Sources */,
+				49C5D16000000000001AABB /* MathNotesView.swift in Sources */,
 				49C2B104000000000001AAAA /* PricingRulesStore.swift in Sources */,
 				49C1B158000000000001AABB /* LiteLLMPricingDecoder.swift in Sources */,
 				49C1B159000000000001AABB /* ModelsDevPricingDecoder.swift in Sources */,
