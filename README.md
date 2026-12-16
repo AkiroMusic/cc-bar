@@ -42,9 +42,9 @@
 </p>
 
 <p align="center">
-  <img src="docs/Screenshots/statistics-pricing.png" width="400" alt="模型价格与缓存命中">
-  <img src="docs/Screenshots/statistics-rankings-aa.png" width="400" alt="AA 智能指数榜"><br>
-  <sub>模型价格（缓存命中滑杆）· AA 智能指数榜</sub>
+  <img src="docs/Screenshots/math-notes.png" width="400" alt="数学说明页">
+  <img src="docs/Screenshots/model-detail-copy.png" width="400" alt="模型 ID 一键复制"><br>
+  <sub>数学说明页（公式与数据来源）· 模型 ID 一键复制</sub>
 </p>
 
 <p align="center">
@@ -84,6 +84,7 @@ cc-bar 展示两类数据：**订阅额度**通过各服务官方接口或官方
 * **缓存成本估算排序** — 模型页 Coding 口径按缓存命中与真实负载估算综合成本：输出权重取公开实测的 Coding 输出占比（约 0.4%），不再用固定比例混合；「缓存命中」滑杆可按自己的场景调整，命中率建议值取该供应商公开实测的平均值并自动更新参考数据，没有公开实测的明确标注。
 * **定价数据源拖拽排序** — 侧栏「定价」组内各数据源可上下拖拽调整顺序，跨启动保留。
 * **数学说明页** — 侧栏底部「数学 → 公式」集中解释购买力、Chat / Coding 口径、命中率建议值、条形归一化的全部公式与数据来源；数字随代码常量插值，公式可选中复制。
+* **模型 ID 一键复制** — 模型详情面板的「模型 ID」行带复制按钮，点击后对勾反馈，方便把原始模型 id 粘到 API / 工具配置里。
 
 ### ⚡ 实时配额与状态监控
 * **常驻菜单栏与桌面悬浮窗** — 支持主要窗口、周窗口或双窗口模式；桌面悬浮窗边缘吸附、位置记忆，不抢占键盘焦点。

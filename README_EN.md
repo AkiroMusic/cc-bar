@@ -42,9 +42,9 @@
 </p>
 
 <p align="center">
-  <img src="docs/Screenshots/statistics-pricing.png" width="400" alt="Models & Pricing">
-  <img src="docs/Screenshots/statistics-rankings-aa.png" width="400" alt="AA Intelligence Index"><br>
-  <sub>Models & Pricing (cache hit slider) · AA Intelligence Index</sub>
+  <img src="docs/Screenshots/math-notes.png" width="400" alt="Math Notes">
+  <img src="docs/Screenshots/model-detail-copy.png" width="400" alt="Model ID Copy"><br>
+  <sub>Math notes (formulas & sources) · One-click model ID copy</sub>
 </p>
 
 <p align="center">
@@ -84,6 +84,7 @@ Features maintained in this fork (not in upstream):
 * **Cache-aware cost estimate sorting** — The Models page Coding sort estimates blended cost from the cache hit rate and a measured coding workload (output share ≈ 0.4%) instead of a fixed ratio blend; the "Cache hit" slider adapts it to your scenario. Suggested hit rates average same-methodology public measurements per provider with reference data refreshed automatically; providers without public measurements are labeled honestly.
 * **Drag to reorder pricing sources** — Sources inside the sidebar "Pricing" group can be reordered by dragging; the order persists across launches.
 * **Math notes page** — The sidebar "Math → Formulas" reference at the bottom collects every formula in use — purchasing power, Chat/Coding blends, suggested hit rates, bar normalization — with data sources; numbers interpolate from code constants and formulas are selectable to copy.
+* **One-click model ID copy** — The "Model ID" row in the model detail panel has a copy button with checkmark feedback, ready to paste into API / tool configs.
 
 ### ⚡ Real-Time Quota & Status Monitoring
 * **Menu Bar & Desktop Floating HUD** — Primary, weekly, or dual-window menu bar display. The HUD snaps to screen edges, remembers position, and does not steal keyboard focus.
