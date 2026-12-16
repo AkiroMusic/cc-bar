@@ -4072,6 +4072,10 @@ private struct CatalogDetailSheet: View {
 
     @Environment(\.dismiss) private var dismiss
 
+    /// 模型 ID 复制反馈：复制后图标变对勾 1.5 秒（交互照对话详情的会话 ID 复制）。
+    @State private var copiedModelID = false
+    @State private var copyFeedbackTask: Task<Void, Never>?
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
@@ -4264,6 +4268,43 @@ private struct CatalogDetailSheet: View {
         return rows
     }
 
+    /// 模型 ID + 一键复制。rawID 是服务端返回的原始 id，填到 API / 工具配置里用的就是它；
+    /// 复制交互照 `ConversationStatsView.conversationIDItem`（对勾反馈 1.5 秒）。
+    /// 模型 ID 不是身份信息，隐私模式下也保持可复制。
+    private var modelIDRow: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(tr("Model ID", "模型 ID"))
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Text(model.rawID)
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(Color.primary.opacity(0.85))
+                .multilineTextAlignment(.trailing)
+                .textSelection(.enabled)
+                .lineLimit(2)
+                .truncationMode(.middle)
+            Button {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(model.rawID, forType: .string)
+                copiedModelID = true
+                copyFeedbackTask?.cancel()
+                copyFeedbackTask = Task {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    guard !Task.isCancelled else { return }
+                    copiedModelID = false
+                }
+            } label: {
+                Image(systemName: copiedModelID ? "checkmark" : "doc.on.doc")
+                    .font(.system(size: 10, weight: copiedModelID ? .semibold : .regular))
+                    .foregroundStyle(copiedModelID ? Color.green : Color.secondary)
+            }
+            .buttonStyle(.borderless)
+            .pointingHandCursor()
+            .help(copiedModelID ? tr("Copied", "已复制") : tr("Copy model ID", "复制模型 ID"))
+        }
+    }
+
     private var capabilitySection: some View {
         section(tr("Model info", "模型信息")) {
             VStack(spacing: 6) {
@@ -4278,7 +4319,7 @@ private struct CatalogDetailSheet: View {
         section(tr("Identity", "标识")) {
             VStack(spacing: 6) {
                 row(tr("Source", "数据源"), source.label)
-                row(tr("Model ID", "模型 ID"), model.rawID, mono: true)
+                modelIDRow
                 if let canonical = model.canonicalId {
                     row(tr("Canonical ID", "规范 ID"), canonical, mono: true)
                 }
