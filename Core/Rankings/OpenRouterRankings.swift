@@ -57,7 +57,10 @@ nonisolated enum OpenRouterRankingsParser {
         for row in rows {
             let date = dateKeys.lazy.compactMap { row[$0] as? String }.first
             let slug = slugKeys.lazy.compactMap { row[$0] as? String }.first
-            let tokens = tokenKeys.lazy.compactMap { tokens(row[$0]) }.first
+            // Self. 前缀：局部常量 `tokens` 与静态函数 `tokens` 同名，
+            // 新版编译器（Xcode 26.3）会把闭包里的 `tokens` 解析成尚未初始化的局部
+            // 常量，泛型推断报错；限定后两种工具链行为一致。
+            let tokens = tokenKeys.lazy.compactMap { Self.tokens(row[$0]) }.first
             guard let date, !date.isEmpty, let slug, !slug.isEmpty, let tokens else { continue }
             // 汇总行不属于任何模型，直接跳过。
             if slug.caseInsensitiveCompare("other") == .orderedSame { continue }
