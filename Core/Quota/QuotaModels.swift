@@ -35,6 +35,16 @@ nonisolated struct QuotaProviderDescriptor: Sendable, Hashable, Identifiable {
 
     var id: QuotaApp { app }
 
+    /// 主窗口额度页（当前周期卡、历史周期、额度变化）只覆盖有 5 小时 / 周额度周期的服务。
+    var supportsQuotaPage: Bool { Self.supportsQuotaPage(app) }
+
+    static func supportsQuotaPage(_ app: QuotaApp) -> Bool {
+        switch app {
+        case .codex, .claude, .antigravity: true
+        case .cursor, .commandCode, .opencodeGo: false
+        }
+    }
+
     static let allProviders: [QuotaProviderDescriptor] = [
         QuotaProviderDescriptor(
             app: .codex,
@@ -383,6 +393,12 @@ nonisolated struct QuotaSnapshot: Sendable, Equatable, Codable {
 
     var allLimits: [QuotaLimit] {
         [primaryLimit, secondaryLimit].compactMap { $0 } + auxiliaryLimits + modelLimits
+    }
+
+    /// Antigravity 是否返回了独立的 `gemini-carbon-wtu-weekly` 周额度池；
+    /// 没有独立桶时（现行 Pro / Ultra 等共享分组）Carbon 计入 Gemini 共享池。
+    var hasIndependentAntigravityCarbonQuota: Bool {
+        app == .antigravity && allLimits.contains { $0.id == "gemini-carbon-wtu-weekly" }
     }
 
     /// 计费周期起止，由任一额度的 `resetsAt - windowSeconds` 推出。
