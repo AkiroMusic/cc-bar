@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: - 榜单页
 //
-// 侧栏 RANKINGS 组的两个榜单：Artificial Analysis 智能指数榜与 OpenRouter 用量榜。
+// 侧栏 RANKINGS 组的两个榜单：Arena 文本榜与 OpenRouter 用量榜。
 // 数据来自 `Core/Rankings/` 的两个 store，只做展示，不进计价链路；
 // 抓取失败静默回退已有数据，页面永不清空。
 
@@ -10,15 +10,15 @@ import SwiftUI
 struct RankingsView: View {
     @Binding var source: RankingsSource
 
-    private let aaStore = AALeaderboardStore.shared
+    private let arenaStore = ArenaLeaderboardStore.shared
     private let orStore = OpenRouterRankingsStore.shared
 
     var body: some View {
         ScrollView(.vertical) {
             Group {
                 switch source {
-                case .aa:
-                    AARankingsPanel(store: aaStore)
+                case .arena:
+                    ArenaRankingsPanel(store: arenaStore)
                 case .openRouter:
                     OpenRouterRankingsPanel(store: orStore)
                 }
@@ -42,53 +42,51 @@ struct RankingsView: View {
         }
     }
 
-    /// 会话里留着 `.openRouter` 但 key 已被清除时，进入页面落回 AA。
+    /// 会话里留着 `.openRouter` 但 key 已被清除时，进入页面落回 Arena。
     /// 只在 onAppear 跑：页内点击不做这个归一化。推迟一拍，避免
     /// `onAppear` 期间写 `@Binding` 触发 "Modifying state during view update"
     /// （与模型页 `normalizeSort` 同坑）。
     private func normalizeSource() {
         guard source == .openRouter, OpenRouterAuth.loadFromKeychain() == nil else { return }
-        DispatchQueue.main.async { source = .aa }
+        DispatchQueue.main.async { source = .arena }
     }
 
     private func refreshCurrentSource() async {
         switch source {
-        case .aa: await aaStore.refreshIfNeeded()
+        case .arena: await arenaStore.refreshIfNeeded()
         case .openRouter: await orStore.refreshIfNeeded()
         }
     }
 }
 
-// MARK: - AA 智能指数榜
+// MARK: - Arena 文本榜
 
-/// AA 榜单面板：标题 + 数据期 + 行列表（rank / 模型 / creator / 智能指数条）。
-private struct AARankingsPanel: View {
-    let store: AALeaderboardStore
+/// Arena 榜单面板：标题 + 分类切换（Overall / Coding）+ 数据期 + 行列表。
+private struct ArenaRankingsPanel: View {
+    let store: ArenaLeaderboardStore
 
     /// 详情面板的当前模型，nil 即关闭。item 形式与模型页详情一致。
-    @State private var detailModel: AALeaderboardRow?
+    @State private var detailModel: ArenaLeaderboardRow?
+    /// 当前展示的 Arena 分类（会话态，切页不丢）。
+    @State private var category: ArenaCategory = .overall
+
+    private var rows: [ArenaLeaderboardRow] {
+        store.boards[category] ?? []
+    }
 
     /// 条形归一化用的 Min-Max 区间：只取有值的行（`isFinite && > 0`），
     /// 与模型页 `rebuildRanking` 的取值口径一致。
     private var scaleBounds: (min: Double, max: Double)? {
-        let values = store.rows.compactMap(\.intelligence).filter { $0.isFinite && $0 > 0 }
+        let values = rows.map(\.rating).filter { $0.isFinite && $0 > 0 }
         guard let min = values.min(), let max = values.max() else { return nil }
         return (min, max)
-    }
-
-    /// 内置快照标注的日期文案：能解析就本地化格式化，失败显示原样标签。
-    private var builtInDateLabel: String {
-        guard let date = AALeaderboardSnapshot.builtInFetchedAtDate else {
-            return AALeaderboardSnapshot.builtInFetchedAtLabel
-        }
-        return date.formatted(date: .abbreviated, time: .omitted)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
             Divider()
-            ForEach(store.rows, id: \.self) { row in
+            ForEach(rows, id: \.self) { row in
                 Row(row: row, scaleBounds: scaleBounds)
                     .contentShape(Rectangle())
                     .onTapGesture { detailModel = row }
@@ -98,20 +96,25 @@ private struct AARankingsPanel: View {
         .ccPanel(cornerRadius: 12)
         // 挂在面板而不是子行：行在 ForEach 里重建，sheet 挂子行会随行销毁而丢失。
         .sheet(item: $detailModel) { model in
-            RankingsDetailSheet(model: .aa(model))
+            RankingsDetailSheet(model: .arena(model))
         }
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(tr("AA Intelligence", "AA 智能指数"))
+                Text(tr("Arena Leaderboard", "Arena 榜单"))
                     .font(.system(size: 12.5, weight: .semibold))
                 if store.isRefreshing {
                     ProgressView()
                         .controlSize(.small)
                 }
                 Spacer(minLength: 0)
+                SegmentedBar(
+                    items: ArenaCategory.allCases,
+                    label: { $0.label },
+                    selection: $category
+                )
             }
             Text(caption)
                 .font(.system(size: 11))
@@ -122,102 +125,63 @@ private struct AARankingsPanel: View {
     }
 
     private var caption: String {
-        if store.isBuiltInSnapshot {
-            return tr("Built-in snapshot · \(builtInDateLabel)", "内置快照 · \(builtInDateLabel)")
-        }
-        guard let fetchedAt = store.fetchedAt else {
-            return tr("Built-in snapshot", "内置快照")
-        }
+        let date = rows.first?.publishDate ?? ArenaLeaderboardSnapshot.publishDate
+        let source = store.isBuiltInSnapshot
+            ? tr("Built-in snapshot", "内置快照")
+            : tr("Synced", "已同步")
         return tr(
-            "Data as of \(fetchedAt.formatted(date: .abbreviated, time: .shortened))",
-            "数据期 \(fetchedAt.formatted(date: .abbreviated, time: .shortened))"
+            "\(source) · \(category.caption) · published \(date)",
+            "\(source) · \(category.caption) · 数据期 \(date)"
         )
     }
 
     private struct Row: View {
-        let row: AALeaderboardRow
+        let row: ArenaLeaderboardRow
         let scaleBounds: (min: Double, max: Double)?
 
-        /// 次行明细：只有有值的项才显示，全空就不渲染次行。
-        private var hasDetails: Bool {
-            row.coding != nil || row.agentic != nil
-                || row.inputPricePer1M != nil || row.outputPricePer1M != nil
-                || row.tokensPerSecond != nil || row.releaseDate != nil
-        }
-
         var body: some View {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .center, spacing: 10) {
-                    Text(row.rank.map(String.init) ?? "—")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(width: 24, alignment: .leading)
+            HStack(alignment: .center, spacing: 10) {
+                Text(String(row.rank))
+                    .font(.system(size: 11.5, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24, alignment: .leading)
 
-                    Text(row.model)
-                        .font(.system(size: 12.5, weight: .medium))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .frame(width: 320, alignment: .leading)
+                Text(row.model)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(width: 320, alignment: .leading)
 
-                    Text(row.creator)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .frame(width: 90, alignment: .leading)
+                Text(ArenaOrganization.displayName(row.organization))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(width: 90, alignment: .leading)
 
-                    if let ratio {
-                        PeakAwareBar(value: ratio, peakShare: 0)
-                            .frame(maxWidth: .infinity)
-                    } else {
-                        Color.clear
-                            .frame(maxWidth: .infinity)
-                    }
-
-                    Text(CatalogPriceFormat.value(row.intelligence, isCurrency: false))
-                        .font(.system(size: 12, weight: .semibold))
-                        .monospacedDigit()
-                        .frame(width: 44, alignment: .trailing)
+                if let ratio {
+                    PeakAwareBar(value: ratio, peakShare: 0)
+                        .frame(maxWidth: .infinity)
+                } else {
+                    Color.clear
+                        .frame(maxWidth: .infinity)
                 }
-                if hasDetails {
-                    Text(details)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                }
+
+                Text(CatalogPriceFormat.value(row.rating, isCurrency: false))
+                    .font(.system(size: 12, weight: .semibold))
+                    .monospacedDigit()
+                    .frame(width: 66, alignment: .trailing)
             }
+            .padding(.vertical, 7)
         }
 
-        /// 智能指数条：Min-Max 线性归一化到 0.05...0.95（口径同模型页购买力条）。
+        /// 评分条：Min-Max 线性归一化到 0.05...0.95（口径同模型页购买力条）。
         private var ratio: Double? {
-            guard let intelligence = row.intelligence, intelligence.isFinite, intelligence > 0,
-                  let scale = scaleBounds else { return nil }
+            guard let scale = scaleBounds, row.rating.isFinite, row.rating > 0 else { return nil }
             guard scale.max > scale.min else { return 0.5 }
-            let normalized = (intelligence - scale.min) / (scale.max - scale.min)
+            let normalized = (row.rating - scale.min) / (scale.max - scale.min)
             return min(0.95, max(0.05, normalized * 0.90 + 0.05))
-        }
-
-        private var details: String {
-            var parts: [String] = []
-            if row.coding != nil || row.agentic != nil {
-                let coding = CatalogPriceFormat.value(row.coding, isCurrency: false)
-                let agentic = CatalogPriceFormat.value(row.agentic, isCurrency: false)
-                parts.append(tr("coding \(coding) · agentic \(agentic)", "编码 \(coding) · 智能体 \(agentic)"))
-            }
-            if row.inputPricePer1M != nil || row.outputPricePer1M != nil {
-                let input = CatalogPriceFormat.value(row.inputPricePer1M, isCurrency: true)
-                let output = CatalogPriceFormat.value(row.outputPricePer1M, isCurrency: true)
-                parts.append(tr("$/1M \(input) / \(output)", "$/1M \(input) / \(output)"))
-            }
-            if let tokens = row.tokensPerSecond {
-                parts.append(tr("\(CatalogPriceFormat.plain(tokens)) tok/s", "\(CatalogPriceFormat.plain(tokens)) tok/s"))
-            }
-            if let release = row.releaseDate {
-                parts.append(release)
-            }
-            return parts.joined(separator: " · ")
         }
     }
 }
@@ -501,20 +465,22 @@ private struct OpenRouterKeyGuidance: View {
 /// 用户明确要求两边一致；宽度同源，视觉上是一个体系。
 private struct RankingsDetailSheet: View {
     enum Content {
-        case aa(AALeaderboardRow)
+        case arena(ArenaLeaderboardRow)
         case openRouter(OpenRouterUsageRow)
 
         var title: String {
             switch self {
-            case .aa(let row): return row.model
+            case .arena(let row): return row.model
             case .openRouter(let row): return row.model
             }
         }
 
         var subtitle: String {
             switch self {
-            case .aa(let row): return row.creator
-            case .openRouter(let row): return tr("OpenRouter usage", "OpenRouter 用量")
+            case .arena(let row):
+                return "\(ArenaOrganization.displayName(row.organization)) · \(row.category.label)"
+            case .openRouter:
+                return tr("OpenRouter usage", "OpenRouter 用量")
             }
         }
     }
@@ -528,7 +494,7 @@ private struct RankingsDetailSheet: View {
             Divider()
             ScrollView(.vertical) {
                 switch model {
-                case .aa(let row): aaSections(row)
+                case .arena(let row): arenaSections(row)
                 case .openRouter(let row): openRouterSections(row)
                 }
             }
@@ -553,42 +519,30 @@ private struct RankingsDetailSheet: View {
         }
     }
 
-    // MARK: AA sections
+    // MARK: Arena sections
 
-    private func aaSections(_ row: AALeaderboardRow) -> some View {
+    private func arenaSections(_ row: ArenaLeaderboardRow) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            section(tr("Intelligence", "智能指数")) {
+            section(tr("Rating", "评分")) {
                 VStack(spacing: 6) {
-                    aaRow(tr("Rank", "名次"), row.rank.map(String.init) ?? "—", mono: true)
-                    aaRow(
-                        tr("Intelligence Index", "智能指数"),
-                        CatalogPriceFormat.value(row.intelligence, isCurrency: false),
-                        emphasized: true
-                    )
-                    aaRow(tr("Coding Index", "编码指数"), CatalogPriceFormat.value(row.coding, isCurrency: false))
-                    aaRow(tr("Agentic Index", "智能体指数"), CatalogPriceFormat.value(row.agentic, isCurrency: false))
-                }
-            }
-            section(tr("Pricing & speed (per 1M tokens)", "价格与速度（每百万 token）")) {
-                VStack(spacing: 6) {
-                    aaRow(tr("Input", "输入"), aaPrice(row.inputPricePer1M))
-                    aaRow(tr("Output", "输出"), aaPrice(row.outputPricePer1M))
-                    aaRow(
-                        tr("Output speed", "输出速度"),
-                        row.tokensPerSecond.map { "\(CatalogPriceFormat.plain($0)) tok/s" } ?? "—"
-                    )
+                    detailRow(tr("Rank", "名次"), String(row.rank), mono: true)
+                    detailRow(tr("Arena score", "Arena 评分"), CatalogPriceFormat.value(row.rating, isCurrency: false), emphasized: true)
+                    detailRow(tr("95% confidence interval", "95% 置信区间"), confidenceInterval(row), mono: true)
+                    detailRow(tr("Votes", "投票数"), row.voteCount.map { $0.formatted() } ?? "—", mono: true)
                 }
             }
             section(tr("Identity", "身份")) {
                 VStack(spacing: 6) {
-                    aaRow(tr("Creator", "厂商"), row.creator)
-                    aaRow(tr("Release date", "发布日期"), row.releaseDate ?? "—", mono: true)
+                    detailRow(tr("Organization", "厂商"), ArenaOrganization.displayName(row.organization))
+                    detailRow(tr("License", "许可证"), row.license ?? "—")
+                    detailRow(tr("Category", "分类"), row.category.caption)
+                    detailRow(tr("Published", "数据期"), row.publishDate.isEmpty ? "—" : row.publishDate, mono: true)
                 }
             }
             section(tr("Data source", "数据来源")) {
                 Text(tr(
-                    "Artificial Analysis aggregated index, refreshed daily via the aa-leaderboards snapshot. Ranking is for reference only and never enters cost calculation.",
-                    "Artificial Analysis 聚合指数，经 aa-leaderboards 快照每日更新。排名仅供参考，不进入任何费用计算。"
+                    "Arena Leaderboard Dataset (lmarena-ai/leaderboard-dataset), style-controlled text board, overall and coding categories. Source text licensed CC BY 4.0. Scores are human-preference ratings; never enters cost calculation.",
+                    "Arena 榜单数据集（lmarena-ai/leaderboard-dataset），文本榜风格控制口径，Overall 与 Coding 分类。数据遵循 CC BY 4.0。评分为人类偏好胜率估算，不进入任何费用计算。"
                 ))
                 .font(.system(size: 10.5))
                 .foregroundStyle(.tertiary)
@@ -597,9 +551,9 @@ private struct RankingsDetailSheet: View {
         }
     }
 
-    private func aaPrice(_ value: Double?) -> String {
-        guard let value else { return "—" }
-        return "$\(CatalogPriceFormat.plain(value))"
+    private func confidenceInterval(_ row: ArenaLeaderboardRow) -> String {
+        guard let lower = row.ratingLower, let upper = row.ratingUpper else { return "—" }
+        return "\(CatalogPriceFormat.value(lower, isCurrency: false)) – \(CatalogPriceFormat.value(upper, isCurrency: false))"
     }
 
     // MARK: OpenRouter sections
@@ -644,7 +598,7 @@ private struct RankingsDetailSheet: View {
         }
     }
 
-    private func aaRow(_ label: String, _ value: String, emphasized: Bool = false, mono: Bool = false) -> some View {
+    private func detailRow(_ label: String, _ value: String, emphasized: Bool = false, mono: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(label)
                 .font(.system(size: 11.5))
@@ -661,7 +615,7 @@ private struct RankingsDetailSheet: View {
     }
 
     private func orRow(_ label: String, _ value: String, mono: Bool = false) -> some View {
-        aaRow(label, value, mono: mono)
+        detailRow(label, value, mono: mono)
     }
 }
 
@@ -746,5 +700,21 @@ private struct OpenRouterKeyManager: View {
         Task { await store.refreshIfNeeded() }
         onChanged()
         dismiss()
+    }
+}
+
+private extension ArenaCategory {
+    var label: String {
+        switch self {
+        case .overall: return tr("Overall", "总榜")
+        case .coding: return tr("Coding", "编程")
+        }
+    }
+
+    var caption: String {
+        switch self {
+        case .overall: return tr("Overall", "Overall")
+        case .coding: return tr("Coding", "Coding")
+        }
     }
 }

@@ -954,126 +954,284 @@ final class OpenCodeGoQuotaTests: XCTestCase {
         XCTAssertEqual(CatalogCacheSample.modelFamily("Claude-Opus-4-6"), "claude")
     }
 
-    // MARK: - models.dev 展示目录
+    // MARK: - models.dev 规范模型目录
 
-    /// 目录与计价共用同一次解码：`api.json` 里只切出白名单 provider，
-    /// 已下线模型不进目录，类型缺失时按「有文本输出即 chat」归一。
-    func testModelsDevCatalogExtractsProvidersAndSkipsDeprecated() throws {
+    /// 解码器从 `catalog.json`（顶层 `providers` + `models`）按规范模型聚合 provider 报价：
+    /// `canonical_model_id` → 裸 ID → `provider/model` 三级解析；deprecated / alpha 不进活跃报价；
+    /// 参考报价「实验室自有优先、其次最低 Chat 混合价、完整报价优先于不完整」。
+    func testModelsDevCatalogResolvesCanonicalModelsAndReferenceOffers() throws {
         let json = """
         {
-          "anthropic": {
-            "name": "Anthropic",
-            "models": {
-              "claude-sonnet-5": {
-                "name": "Claude Sonnet 5",
-                "cost": {"input": 2, "output": 10, "cache_read": 0.2, "cache_write": 2.5},
-                "limit": {"context": 1000000, "output": 128000},
-                "modalities": {"input": ["text"], "output": ["text"]},
-                "release_date": "2026-06-29",
-                "open_weights": false
-              },
-              "claude-old": {
-                "name": "Claude Old",
-                "status": "deprecated",
-                "cost": {"input": 9, "output": 9},
-                "modalities": {"input": ["text"], "output": ["text"]}
+          "providers": {
+            "anthropic": {
+              "name": "Anthropic",
+              "models": {
+                "claude-sonnet-5": {
+                  "name": "Claude Sonnet 5",
+                  "canonical_model_id": "anthropic/claude-sonnet-5",
+                  "cost": {"input": 2, "output": 10, "cache_read": 0.2, "cache_write": 2.5},
+                  "limit": {"context": 1000000, "output": 128000},
+                  "modalities": {"input": ["text"], "output": ["text"]},
+                  "release_date": "2026-06-29",
+                  "open_weights": false
+                },
+                "claude-old": {
+                  "name": "Claude Old",
+                  "status": "deprecated",
+                  "canonical_model_id": "anthropic/claude-old",
+                  "cost": {"input": 9, "output": 9}
+                }
+              }
+            },
+            "reseller": {
+              "name": "Reseller",
+              "models": {
+                "claude-sonnet-5": {
+                  "name": "Claude Sonnet 5 (cheap)",
+                  "canonical_model_id": "anthropic/claude-sonnet-5",
+                  "cost": {"input": 0.5, "output": 2.0}
+                },
+                "alias-only": {
+                  "name": "Alias Only",
+                  "cost": {"input": 1, "output": 1}
+                }
+              }
+            },
+            "other": {
+              "name": "Other Lab",
+              "models": {
+                "gemma-free": {
+                  "name": "Gemma Free",
+                  "cost": {"input": 0, "output": 0},
+                  "modalities": {"input": ["text"], "output": ["text"]}
+                }
               }
             }
           },
-          "openai": {
-            "name": "OpenAI",
-            "models": {
-              "text-embedding-3-small": {
-                "name": "text-embedding-3-small",
-                "type": "embedding",
-                "cost": {"input": 0.02, "output": 0},
-                "limit": {"context": 8191, "output": 0},
-                "modalities": {"input": ["text"], "output": ["text"]}
-              }
+          "models": {
+            "anthropic/claude-sonnet-5": {
+              "name": "Claude Sonnet 5", "limit": {"context": 1000000, "output": 128000},
+              "modalities": {"input": ["text"], "output": ["text"]}, "release_date": "2026-06-29",
+              "open_weights": false
+            },
+            "anthropic/claude-old": {
+              "name": "Claude Old", "modalities": {"input": ["text"], "output": ["text"]}
+            },
+            "other/gemma-free": {
+              "name": "Gemma Free", "modalities": {"input": ["text"], "output": ["text"]}
             }
-          },
-          "google": {"name": "Google", "models": {"gemini-embedding-2": {"name": "Gemini Embedding 2", "type": "embedding", "cost": {"input": 0.1, "output": 0}, "modalities": {"input": ["text"], "output": ["text"]}}}},
-          "commandcode": {"name": "CommandCode", "models": {"stealth/glyph-cluster:free": {"name": "Glyph Cluster", "cost": {"input": 0, "output": 0}, "modalities": {"input": ["text"], "output": ["text"]}}}},
-          "reseller": {"name": "Reseller", "models": {"whatever": {"cost": {"input": 1, "output": 1}}}}
+          }
         }
         """
 
         let decoded = try ModelsDevPricingDecoder.decode(Data(json.utf8))
-        XCTAssertEqual(Set(decoded.providerCatalogs.keys), ["anthropic", "openai", "google", "commandcode"])
+        let catalog = decoded.modelsDevCatalog
+        // 顶层 models 的三条都保留（含零活跃报价的 claude-old）；
+        // reseller 的两个未登记规范模型，alias-only 也没有规范条目 → 不列出。
+        XCTAssertEqual(Set(catalog.map(\.id)), ["anthropic/claude-sonnet-5", "anthropic/claude-old", "other/gemma-free"])
 
-        let anthropic = try XCTUnwrap(decoded.providerCatalogs["anthropic"])
-        XCTAssertEqual(anthropic.name, "Anthropic")
-        // deprecated 的 claude-old 不进目录。
-        XCTAssertEqual(anthropic.models.map(\.id), ["claude-sonnet-5"])
-
-        let sonnet = try XCTUnwrap(anthropic.models.first)
+        let sonnet = try XCTUnwrap(catalog.first { $0.id == "anthropic/claude-sonnet-5" })
+        XCTAssertEqual(sonnet.name, "Claude Sonnet 5")
+        XCTAssertEqual(sonnet.labID, "anthropic")
+        XCTAssertEqual(sonnet.labName, "Anthropic")
         XCTAssertEqual(sonnet.type, "chat")
-        XCTAssertEqual(sonnet.inputPrice, 2)
-        XCTAssertEqual(sonnet.outputPrice, 10)
-        XCTAssertEqual(sonnet.cacheReadPrice, 0.2)
-        XCTAssertEqual(sonnet.cacheWritePrice, 2.5)
         XCTAssertEqual(sonnet.contextLimit, 1_000_000)
         XCTAssertEqual(sonnet.outputLimit, 128_000)
         XCTAssertEqual(sonnet.releaseDate, "2026-06-29")
         XCTAssertEqual(sonnet.openWeights, false)
+        // 实验室自有报价优先，即使 reseller 更便宜（$0.5/$2 vs $2/$10）。
+        XCTAssertEqual(sonnet.offers.count, 2)
+        XCTAssertEqual(sonnet.referenceProviderID, "anthropic")
+        XCTAssertEqual(sonnet.referenceProviderName, "Anthropic")
+        XCTAssertEqual(sonnet.referenceModelID, "claude-sonnet-5")
+        XCTAssertEqual(sonnet.inputPrice, 2)
+        XCTAssertEqual(sonnet.outputPrice, 10)
+        XCTAssertEqual(sonnet.cacheReadPrice, 0.2)
+        XCTAssertEqual(sonnet.cacheWritePrice, 2.5)
+        XCTAssertEqual(sonnet.providerCount, 2)
+        XCTAssertEqual(sonnet.offers.first?.isPreferred, true, "参考报价排第一并带星标")
+        XCTAssertEqual(sonnet.offers.last?.providerID, "reseller")
 
-        // 显式标注的 embedding 保持原类型，不会被当成 chat。
-        XCTAssertEqual(decoded.providerCatalogs["openai"]?.models.first?.type, "embedding")
-        // 未知 provider 不进入目录。
-        XCTAssertNil(decoded.providerCatalogs["reseller"])
+        // deprecated 的条目只保留元数据，不进活跃报价。
+        let old = try XCTUnwrap(catalog.first { $0.id == "anthropic/claude-old" })
+        XCTAssertTrue(old.offers.isEmpty)
+        XCTAssertNil(old.inputPrice)
+        XCTAssertEqual(old.providerCount, 0)
+
+        // 没有实验室自有报价时：完整报价里最低 Chat 混合价；免费报价（0/0）在付费报价存在时不选。
+        let gemma = try XCTUnwrap(catalog.first { $0.id == "other/gemma-free" })
+        // `other` 不是 `other/gemma-free` 的 labID；该模型 labID 为 other，provider `other` 即自有报价 → 选它。
+        XCTAssertEqual(gemma.referenceProviderID, "other")
+        XCTAssertEqual(gemma.inputPrice, 0)
+        XCTAssertEqual(gemma.outputPrice, 0)
+        XCTAssertEqual(gemma.type, "chat", "未标 type 且有文本输出按 chat 归一")
     }
 
-    /// `cache_write` 是后加的展示字段：老缓存里没有 key，解码时必须是 nil 而不是整份失败。
-    /// 这条覆盖 `CatalogModel` 的 Codable 兼容性——它同时是磁盘缓存的模型类型。
-    func testCatalogModelDecodesWithoutCacheWriteKey() throws {
-        // 模拟旧版本写出的缓存：没有 cache_write，其余字段齐全。
+    /// 没有自有报价时：付费完整报价里选 Chat 混合价最低；只有免费 / 不完整时才退到它们；
+    /// 同一 provider/modelID 完全重复项去重。
+    func testModelsDevOfferSelectionAndDeduplication() throws {
         let json = """
         {
-          "id": "claude-sonnet-4-6",
-          "name": "Claude Sonnet 4.6",
-          "type": "chat",
-          "inputPrice": 3,
-          "outputPrice": 15,
-          "cacheReadPrice": 0.3,
-          "contextLimit": 200000
+          "providers": {
+            "anthropic": {"name": "Anthropic", "models": {"base": {"cost": {"input": 1, "output": 2}}}},
+            "reseller-a": {
+              "name": "Reseller A",
+              "models": {
+                "x": {"canonical_model_id": "lab/x", "cost": {"input": 0, "output": 0}},
+                "y": {"canonical_model_id": "lab/y", "cost": {"input": 1.0, "output": 2.0}},
+                "z": {"canonical_model_id": "lab/z", "cost": {"input": 0, "output": 0}},
+                "w": {"canonical_model_id": "lab/w", "cost": {"input": 3.0, "output": 4.0}},
+                "w2": {"canonical_model_id": "lab/w", "cost": {"input": 3.0, "output": 4.0}},
+                "partial": {"canonical_model_id": "lab/partial", "cost": {"input": 1.0}}
+              }
+            },
+            "reseller-b": {
+              "name": "Reseller B",
+              "models": {
+                "x": {"canonical_model_id": "lab/x", "cost": {"input": 2.0, "output": 4.0}},
+                "y": {"canonical_model_id": "lab/y", "cost": {"input": 0.25, "output": 0.5}},
+                "z": {"canonical_model_id": "lab/z", "cost": {"input": 0, "output": 0.5}},
+                "w": {"canonical_model_id": "lab/w", "cost": {"input": 2.0, "output": 20.0}}
+              }
+            }
+          },
+          "models": {
+            "lab/x": {"name": "X", "modalities": {"input": ["text"], "output": ["text"]}},
+            "lab/y": {"name": "Y", "modalities": {"input": ["text"], "output": ["text"]}},
+            "lab/z": {"name": "Z", "modalities": {"input": ["text"], "output": ["text"]}},
+            "lab/w": {"name": "W", "modalities": {"input": ["text"], "output": ["text"]}},
+            "lab/partial": {"name": "Partial", "modalities": {"input": ["text"], "output": ["text"]}}
+          }
         }
         """
-        let model = try JSONDecoder().decode(CatalogModel.self, from: Data(json.utf8))
-        XCTAssertNil(model.cacheWritePrice)
-        XCTAssertEqual(model.cacheReadPrice, 0.3)
-        XCTAssertEqual(model.inputPrice, 3)
-
-        // 有 cache_write 时正常读入。
-        let withWrite = """
-        {
-          "id": "claude-sonnet-4-6", "name": "Claude Sonnet 4.6", "type": "chat",
-          "inputPrice": 3, "outputPrice": 15, "cacheReadPrice": 0.3, "cacheWritePrice": 3.75
+        let decoded = try ModelsDevPricingDecoder.decode(Data(json.utf8))
+        func model(_ id: String) throws -> ModelsDevCanonicalModel {
+            try XCTUnwrap(decoded.modelsDevCatalog.first { $0.id == id })
         }
-        """
-        let decoded = try JSONDecoder().decode(CatalogModel.self, from: Data(withWrite.utf8))
-        XCTAssertEqual(decoded.cacheWritePrice, 3.75)
+        // x：存在付费完整报价（reseller-b 2/4）→ 不选免费报价。
+        XCTAssertEqual(try model("lab/x").referenceProviderID, "reseller-b")
+        XCTAssertEqual(try model("lab/x").inputPrice, 2.0)
+        // y：Chat 混合价 reseller-b 0.25×.75+0.5×.25=0.3125 < reseller-a 1.25 → 选 b。
+        XCTAssertEqual(try model("lab/y").referenceProviderID, "reseller-b")
+        // z：只有免费 + 不完整报价 → 取免费完整报价。
+        XCTAssertEqual(try model("lab/z").referenceProviderID, "reseller-b")
+        XCTAssertEqual(try model("lab/z").inputPrice, 0)
+        XCTAssertEqual(try model("lab/z").outputPrice, 0.5)
+        // w：同 provider/modelID/价格完全重复（reseller-a 的 w 与 w2）去重 → 只剩 3 条报价；
+        // Chat 混合价 reseller-b 2×.75+20×.25=6.5 < reseller-a 3×.75+4×.25=3.25 → 选 a。
+        let w = try model("lab/w")
+        XCTAssertEqual(w.offers.count, 3)
+        XCTAssertEqual(w.referenceProviderID, "reseller-a")
+        // partial：只有 input 缺失 output 的不完整报价 → 参考价为 nil。
+        let partial = try model("lab/partial")
+        XCTAssertNil(partial.referenceProviderID)
+        XCTAssertNil(partial.inputPrice)
+        XCTAssertNil(partial.outputPrice)
+        XCTAssertEqual(partial.offers.count, 1)
     }
 
-    /// 目录行进入统一行模型后，只有 chat 参与排名，免费模型购买力为 +∞。
+    /// 规范模型解析的三级顺序：`canonical_model_id` → 裸 modelID（顶层 key 无 slash）→
+    /// `providerID/modelID`；都解析不到的 provider 条目忽略（与网站一致）。
+    func testModelsDevCanonicalIDResolutionOrder() throws {
+        let json = """
+        {
+          "providers": {
+            "anthropic": {"name": "Anthropic", "models": {"base": {"cost": {"input": 1, "output": 2}}}},
+            "p1": {"name": "P1", "models": {
+              "by-declared": {"canonical_model_id": "lab/explicit", "cost": {"input": 1, "output": 2}}
+            }},
+            "p2": {"name": "P2", "models": {
+              "bare": {"cost": {"input": 1, "output": 2}}
+            }},
+            "p3": {"name": "P3", "models": {
+              "scoped": {"cost": {"input": 1, "output": 2}},
+              "nowhere": {"cost": {"input": 1, "output": 2}}
+            }}
+          },
+          "models": {
+            "lab/explicit": {"name": "Explicit", "modalities": {"input": ["text"], "output": ["text"]}},
+            "bare": {"name": "Bare", "modalities": {"input": ["text"], "output": ["text"]}},
+            "p3/scoped": {"name": "Scoped", "modalities": {"input": ["text"], "output": ["text"]}}
+          }
+        }
+        """
+        let decoded = try ModelsDevPricingDecoder.decode(Data(json.utf8))
+        XCTAssertEqual(Set(decoded.modelsDevCatalog.map(\.id)), ["lab/explicit", "bare", "p3/scoped"])
+        XCTAssertEqual(decoded.modelsDevCatalog.first { $0.id == "lab/explicit" }?.providerCount, 1)
+        XCTAssertEqual(decoded.modelsDevCatalog.first { $0.id == "bare" }?.providerCount, 1)
+        XCTAssertEqual(decoded.modelsDevCatalog.first { $0.id == "p3/scoped" }?.providerCount, 1)
+    }
+
+    /// 规范模型类型：显式 `type` 沿用，缺 `type` 且有文本输出视为 chat，否则 other；
+    /// `catalog.json` 顶层无 `providers` 包装时（旧 api.json 结构）目录为空但不报错。
+    func testModelsDevCatalogTypeNormalizationAndLegacyEnvelope() throws {
+        let json = """
+        {
+          "providers": {
+            "anthropic": {"name": "Anthropic", "models": {"base": {"cost": {"input": 1, "output": 2}}}},
+            "p": {"name": "P", "models": {
+              "img": {"canonical_model_id": "lab/img", "cost": {"input": 0.1, "output": 0.2}},
+              "vid": {"canonical_model_id": "lab/vid", "cost": {"input": 0.1, "output": 0.2}}
+            }}
+          },
+          "models": {
+            "lab/img": {"name": "Img", "type": "image", "modalities": {"input": ["text"], "output": ["image"]}},
+            "lab/vid": {"name": "Vid", "modalities": {"input": ["text"], "output": ["video"]}}
+          }
+        }
+        """
+        let decoded = try ModelsDevPricingDecoder.decode(Data(json.utf8))
+        XCTAssertEqual(decoded.modelsDevCatalog.first { $0.id == "lab/img" }?.type, "image")
+        XCTAssertEqual(decoded.modelsDevCatalog.first { $0.id == "lab/vid" }?.type, "other")
+
+        let legacy = try ModelsDevPricingDecoder.decode(Data("""
+        {"anthropic": {"name": "Anthropic", "models": {"claude-x": {"cost": {"input": 1, "output": 2}}}}}
+        """.utf8))
+        XCTAssertTrue(legacy.modelsDevCatalog.isEmpty)
+        XCTAssertEqual(legacy.standard["claude-x"]?.input, 1)
+    }
+
+    /// 模型页两种数据源的可选维度：只有 OpenCode Go 支持月额度。
+    func testModelCatalogSourceCapabilities() {
+        XCTAssertFalse(ModelCatalogSource.modelsDev.supportsTierAllowance)
+        XCTAssertTrue(ModelCatalogSource.openCodeGo.supportsTierAllowance)
+        XCTAssertEqual(ModelCatalogSource.modelsDev.rawValue, "modelsDev")
+        XCTAssertEqual(ModelCatalogSource.modelsDev.label, "models.dev")
+        XCTAssertEqual(ModelCatalogSource.allCases.map(\.rawValue), ["openCodeGo", "modelsDev"])
+    }
+
+    /// 规范模型行进入统一行模型后，只有 chat 参与排名，免费模型购买力为 +∞。
     func testModelsDevCatalogRowsNormalizeIntoCatalogRowModel() throws {
         let json = """
         {
-          "anthropic": {"name": "Anthropic", "models": {
-            "claude-sonnet-5": {"name": "Claude Sonnet 5", "cost": {"input": 2, "output": 10}, "modalities": {"input": ["text"], "output": ["text"]}}
-          }},
-          "openai": {"name": "OpenAI", "models": {}},
-          "google": {"name": "Google", "models": {
-            "gemma-free": {"name": "Gemma Free", "cost": {"input": 0, "output": 0}, "modalities": {"input": ["text"], "output": ["text"]}}
-          }},
-          "commandcode": {"name": "CommandCode", "models": {}}
+          "providers": {
+            "anthropic": {"name": "Anthropic", "models": {
+              "claude-sonnet-5": {"name": "Claude Sonnet 5", "canonical_model_id": "anthropic/claude-sonnet-5",
+                "cost": {"input": 2, "output": 10}, "modalities": {"input": ["text"], "output": ["text"]}}
+            }},
+            "google": {"name": "Google", "models": {
+              "gemma-free": {"name": "Gemma Free", "canonical_model_id": "google/gemma-free",
+                "cost": {"input": 0, "output": 0}, "modalities": {"input": ["text"], "output": ["text"]}}
+            }}
+          },
+          "models": {
+            "anthropic/claude-sonnet-5": {"name": "Claude Sonnet 5", "limit": {"context": 1000000, "output": 128000},
+              "modalities": {"input": ["text"], "output": ["text"]}},
+            "google/gemma-free": {"name": "Gemma Free", "modalities": {"input": ["text"], "output": ["text"]}}
+          }
         }
         """
 
         let decoded = try ModelsDevPricingDecoder.decode(Data(json.utf8))
-        let sonnet = CatalogRowModel(dev: try XCTUnwrap(decoded.providerCatalogs["anthropic"]?.models.first))
+        let sonnet = CatalogRowModel(dev: try XCTUnwrap(decoded.modelsDevCatalog.first { $0.id == "anthropic/claude-sonnet-5" }))
         XCTAssertTrue(sonnet.isRankedLLM)
         XCTAssertFalse(sonnet.isFree)
         XCTAssertNil(sonnet.monthlyAllowance)
+        XCTAssertEqual(sonnet.labName, "Anthropic")
+        XCTAssertEqual(sonnet.referenceProviderName, "Anthropic")
+        XCTAssertEqual(sonnet.providerCount, 1)
+        XCTAssertEqual(sonnet.offers.count, 1)
+        XCTAssertNil(sonnet.canonicalId, "rawID 已是规范模型 ID，canonicalId 不再重复")
         // 输入 $2 / 输出 $10，按 75:25 加权 = 2 × 0.75 + 10 × 0.25 = $4/M，
         // 购买力 = 1,000,000 / 4 = 250,000。
         XCTAssertEqual(
@@ -1082,14 +1240,9 @@ final class OpenCodeGoQuotaTests: XCTestCase {
             accuracy: 1
         )
 
-        let free = CatalogRowModel(dev: try XCTUnwrap(decoded.providerCatalogs["google"]?.models.first))
+        let free = CatalogRowModel(dev: try XCTUnwrap(decoded.modelsDevCatalog.first { $0.id == "google/gemma-free" }))
         XCTAssertTrue(free.isFree)
         XCTAssertEqual(CatalogSort.blendedValue.value(for: free, cacheHitRate: CatalogCacheAssumption.publicAverage), .infinity)
-
-        // 月额度只属于 OpenCode Go：非 Go 数据源不提供该排序口径。
-        XCTAssertFalse(ModelCatalogSource.anthropic.supportsTierAllowance)
-        XCTAssertTrue(ModelCatalogSource.openCodeGo.supportsTierAllowance)
-        XCTAssertEqual(ModelCatalogSource.commandcode.rawValue, "commandcode")
     }
 
     /// 缓存编解码策略必须成对：`save` 用 `.iso8601`，`load` 也必须是 `.iso8601`。
@@ -1135,7 +1288,8 @@ final class OpenCodeGoQuotaTests: XCTestCase {
             cacheReadPrice: cacheRead, cacheWritePrice: cacheWrite, peakFactor: nil, peakHoursShare: 0,
             contextLimit: nil, outputLimit: nil, family: nil, knowledge: nil,
             releaseDate: nil, lastUpdated: nil, description: nil,
-            openWeights: nil, featured: nil, monthlyAllowance: nil
+            openWeights: nil, featured: nil, monthlyAllowance: nil,
+            labName: nil, referenceProviderName: nil, providerCount: 0, offers: []
         )
     }
 

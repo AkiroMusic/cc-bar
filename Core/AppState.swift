@@ -19,10 +19,47 @@ nonisolated struct AppTerminationError: Error, LocalizedError {
     }
 }
 
-/// 榜单页的数据源（Artificial Analysis / OpenRouter）。纯会话态。
+/// 榜单页的数据源（Arena / OpenRouter）。纯会话态。
 enum RankingsSource: Hashable {
-    case aa
+    case arena
     case openRouter
+}
+
+/// 模型页（定价组）的数据源：OpenCode Go 与 models.dev 规范模型目录。纯会话态。
+enum ModelCatalogSource: String, CaseIterable, Identifiable, Hashable {
+    case openCodeGo
+    case modelsDev
+
+    var id: String { rawValue }
+
+    /// 侧栏与面板徽标用；中英文一致，走 `tr`。models.dev 是专名，不翻译。
+    @MainActor
+    var label: String {
+        switch self {
+        case .openCodeGo: return "OpenCode Go"
+        case .modelsDev: return "models.dev"
+        }
+    }
+
+    /// 只有 OpenCode Go 的公开端点按模型返回套餐月额度与高峰倍率。
+    var supportsTierAllowance: Bool { self == .openCodeGo }
+}
+
+extension ModelCatalogSource {
+    /// 按用户保存的顺序排列。未知原始值忽略，缺失的数据源按 `allCases` 顺序补在末尾，
+    /// 因此新增 provider 时老用户的顺序仍然有效，新项不会凭空消失。
+    static func ordered(from stored: [String]) -> [ModelCatalogSource] {
+        var seen = Set<ModelCatalogSource>()
+        var result: [ModelCatalogSource] = []
+        for raw in stored {
+            guard let source = ModelCatalogSource(rawValue: raw), seen.insert(source).inserted else { continue }
+            result.append(source)
+        }
+        for source in allCases where !seen.contains(source) {
+            result.append(source)
+        }
+        return result
+    }
 }
 
 /// 主窗口的浏览选择只在本次运行期间保留；切页和关闭窗口不清空，退出后不写盘。
@@ -45,8 +82,8 @@ final class MainWindowSessionState {
     /// 模型页的数据源与排序口径。切页后保留，方便来回对比不同 provider。
     var modelsSource: ModelCatalogSource = .openCodeGo
     var modelsSort: CatalogSort = .codingValue
-    /// 榜单页当前展示的榜单（AA / OpenRouter）。会话态，不进 SettingsStore。
-    var rankingsSource: RankingsSource = .aa
+    /// 榜单页当前展示的榜单（Arena / OpenRouter）。会话态，不进 SettingsStore。
+    var rankingsSource: RankingsSource = .arena
     private var projectRankMetric: StatsRankMetric
 
     init() {

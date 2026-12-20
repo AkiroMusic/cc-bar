@@ -44,11 +44,13 @@ nonisolated final class PricingRulesStore: @unchecked Sendable {
     }
 
     /// 规则文件由 `.github/workflows/pricing-rules.yml` 签名后上传到固定 tag 的 prerelease。
+    /// 地址指向 fork 自己的 Release：App 内置的是 fork 的 Sparkle 公钥，上游用另一把私钥签名，
+    /// 指向上游会永远验签失败（bad signature），只能靠内置文件兜底。
     static let rulesURL = URL(
-        string: "https://github.com/nanvon/cc-bar/releases/download/pricing-rules/pricing-rules.json"
+        string: "https://github.com/AkiroMusic/cc-bar/releases/download/pricing-rules/pricing-rules.json"
     )!
     static let signatureURL = URL(
-        string: "https://github.com/nanvon/cc-bar/releases/download/pricing-rules/pricing-rules.json.sig"
+        string: "https://github.com/AkiroMusic/cc-bar/releases/download/pricing-rules/pricing-rules.json.sig"
     )!
 
     private let refreshInterval: TimeInterval = 12 * 3600

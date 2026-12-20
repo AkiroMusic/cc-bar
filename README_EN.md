@@ -37,8 +37,8 @@
 
 <p align="center">
   <img src="docs/Screenshots/statistics-pricing.png" width="400" alt="Models & Pricing">
-  <img src="docs/Screenshots/statistics-rankings-aa.png" width="400" alt="AA Intelligence Index"><br>
-  <sub>Models & Pricing (cache hit slider) · AA Intelligence Index</sub>
+  <img src="docs/Screenshots/statistics-rankings-arena.png" width="400" alt="Arena Leaderboard"><br>
+  <sub>Models & Pricing (cache hit slider) · Arena Leaderboard</sub>
 </p>
 
 <p align="center">
@@ -80,9 +80,10 @@ cc-bar presents two types of data: **Subscription Quotas** queried from official
 ### 🧩 Fork Enhancements
 Features maintained in this fork (not in upstream):
 
-* **Rankings page (RANKINGS)** — A new "Rankings" group in the statistics sidebar: the Artificial Analysis intelligence index is available out of the box; the OpenRouter usage leaderboard only needs your own API Key (stored in the local Keychain). Tap any model row for details with the index, pricing, speed and data source.
+* **Rankings page (RANKINGS)** — A new "Rankings" group in the statistics sidebar: the Arena text leaderboard (Overall / Coding, style-controlled) is available out of the box; the OpenRouter usage leaderboard only needs your own API Key (stored in the local Keychain). Tap any model row for details with rating, confidence interval, votes and data source.
 * **Cache-aware cost estimate sorting** — The Models page Coding sort estimates blended cost from the cache hit rate and a measured coding workload (output share ≈ 0.4%) instead of a fixed ratio blend; the "Cache hit" slider adapts it to your scenario. Suggested hit rates average same-methodology public measurements per provider with reference data refreshed automatically; providers without public measurements are labeled honestly.
-* **Drag to reorder pricing sources** — Sources inside the sidebar "Pricing" group can be reordered by dragging; the order persists across launches.
+* **Dedicated models.dev canonical catalog page** — A standalone `models.dev` item in the sidebar "Pricing" group aggregates every active provider offer per canonical model (≈700 rows). Reference price prefers the lab's own provider, then the lowest paid offer; search by model / ID / provider; the detail sheet lists all provider offers with the reference one starred; the same Coding / Chat / input / output sorts and cache-hit slider as the Models page.
+* **Drag to reorder pricing sources** — The two sources inside the sidebar "Pricing" group (OpenCode Go, models.dev) can be reordered by dragging; the order persists across launches.
 * **Math notes page** — The sidebar "Math → Formulas" reference at the bottom collects every formula in use — purchasing power, Chat/Coding blends, suggested hit rates, bar normalization — with data sources; numbers interpolate from code constants and formulas are selectable to copy.
 * **One-click model ID copy** — The "Model ID" row in the model detail panel has a copy button with checkmark feedback, ready to paste into API / tool configs.
 

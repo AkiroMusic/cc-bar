@@ -20,88 +20,144 @@ final class ModelRankingsTests: XCTestCase {
         defaults = nil
     }
 
-    // MARK: - AA Markdown 解析
+    // MARK: - Arena 数据集解析
 
-    private func aaMarkdown() -> String {
-        """
-        intro text
-
-        | Rank | Model | Creator | Intelligence Index | Coding Index | $/1M in | $/1M out | Tokens/s | Release date |
-        |---|---|---|---|---|---|---|---|---|
-        | 1 | Alpha 3 | Lab A | 72.4 | 61.0 | $2.50 | $10.00 | 180.5 | 2026-10-01 |
-        | 2 | Beta | Lab B | 60 | | $1.00 ,5 | | | |
-        | 3 | |||
-
-
-        trailing text
-        """
+    private func arenaFilterPayload(_ rows: [[String: Any]]) throws -> Data {
+        try JSONSerialization.data(withJSONObject: ["rows": rows.map { ["row": $0] }])
     }
 
-    func testAAMarkdownMapsColumnsByHeaderName() throws {
-        let rows = try AALeaderboardParser.parse(markdown: Data(aaMarkdown().utf8))
-        // 第 3 行 model / creator 全空，作为脏行整行丢弃，只剩两行。
-        XCTAssertEqual(rows.count, 2)
+    func testArenaFilterURLUsesStyleControlledTextBoard() {
+        let url = ArenaLeaderboardParser.makeURL(category: .overall)
+        XCTAssertTrue(url.absoluteString.hasPrefix("https://datasets-server.huggingface.co/filter?"))
+        XCTAssertTrue(url.absoluteString.contains("dataset=lmarena-ai/leaderboard-dataset"))
+        XCTAssertTrue(url.absoluteString.contains("config=text_style_control"))
+        XCTAssertTrue(url.absoluteString.contains("split=latest"))
+        XCTAssertTrue(url.absoluteString.contains("category"))
+        XCTAssertTrue(url.absoluteString.contains("overall"))
+        XCTAssertTrue(url.absoluteString.contains("length=100"), "多取再客户端截断，避免服务端顺序变化缺名次")
+        XCTAssertTrue(ArenaLeaderboardParser.makeURL(category: .coding).absoluteString.contains("coding"))
+    }
 
+    func testArenaDecodeFiltersCategorySortsAndDeduplicates() throws {
+        let data = try arenaFilterPayload([
+            // 乱序：rank 2 在前。
+            ["model_name": "Beta", "organization": "google", "license": "Proprietary",
+             "rating": 1520.5, "rating_lower": 1510.0, "rating_upper": 1530.0,
+             "vote_count": 900, "rank": 2, "category": "overall",
+             "leaderboard_publish_date": "2026-12-18"],
+            // 标准 rank 1，字段混用字符串数字。
+            ["model_name": "Alpha", "organization": "openai", "license": "Proprietary",
+             "rating": "1549.64", "rating_lower": "1538.58", "rating_upper": "1560.69",
+             "vote_count": "4143.0", "rank": "1", "category": "overall",
+             "leaderboard_publish_date": "2026-12-18"],
+            // 同模型重复行：只保留第一条。
+            ["model_name": "Alpha", "organization": "openai", "license": "Proprietary",
+             "rating": 1500.0, "rank": 3, "category": "overall",
+             "leaderboard_publish_date": "2026-12-18"],
+            // 其它分类混入：丢弃。
+            ["model_name": "Gamma", "organization": "anthropic", "rating": 1575.0, "rank": 1,
+             "category": "coding", "leaderboard_publish_date": "2026-12-18"],
+            // 缺 model / rating / rank：丢弃。
+            ["organization": "meta", "rating": 1500, "rank": 4, "category": "overall"],
+            ["model_name": "NoRating", "organization": "meta", "rank": 4, "category": "overall"],
+            ["model_name": "NoRank", "organization": "meta", "rating": 1500, "category": "overall"],
+        ])
+        let rows = try ArenaLeaderboardParser.decode(data: data, category: .overall, top: 25)
+        XCTAssertEqual(rows.map(\.model), ["Alpha", "Beta"])
         XCTAssertEqual(rows[0].rank, 1)
-        XCTAssertEqual(rows[0].model, "Alpha 3")
-        XCTAssertEqual(rows[0].creator, "Lab A")
-        XCTAssertEqual(rows[0].intelligence, 72.4)
-        XCTAssertEqual(rows[0].coding, 61.0)
-        XCTAssertEqual(rows[0].inputPricePer1M, 2.50)
-        XCTAssertEqual(rows[0].outputPricePer1M, 10.00)
-        XCTAssertEqual(rows[0].tokensPerSecond, 180.5)
-        XCTAssertEqual(rows[0].releaseDate, "2026-10-01")
+        XCTAssertEqual(rows[0].rating, 1549.64)
+        XCTAssertEqual(rows[0].voteCount, 4143)
+        XCTAssertEqual(rows[0].category, .overall)
+        XCTAssertEqual(rows[1].rating, 1520.5)
+        XCTAssertEqual(rows[1].ratingLower, 1510.0)
+        XCTAssertEqual(rows[1].ratingUpper, 1530.0)
+        XCTAssertEqual(rows[1].voteCount, 900)
+        XCTAssertEqual(rows[0].publishDate, "2026-12-18")
 
-        // 空列 → nil；`$1.00 ,5` 清洗后是 1.005（千分位逗号按空位去掉）。
-        XCTAssertEqual(rows[1].agentic, nil)
-        XCTAssertEqual(rows[1].coding, nil)
-        XCTAssertEqual(rows[1].inputPricePer1M, 1.005)
-        XCTAssertEqual(rows[1].outputPricePer1M, nil)
-        // rank 缺失时用递增序号补位。
-        XCTAssertEqual(rows[1].rank, 2)
-        XCTAssertEqual(rows[1].model, "Beta")
+        // top 截断保留名次靠前的。
+        let topOne = try ArenaLeaderboardParser.decode(data: data, category: .overall, top: 1)
+        XCTAssertEqual(topOne.map(\.model), ["Alpha"])
     }
 
-    func testAAMarkdownDropsDirtyRows() throws {
-        let rows = try AALeaderboardParser.parse(markdown: Data(aaMarkdown().utf8))
-        XCTAssertEqual(rows.filter { $0.model.isEmpty }.count, 0)
-        XCTAssertEqual(rows.filter { $0.creator.isEmpty }.count, 0)
+    func testArenaDecodeDropsWrongCategoryAndThrowsWhenEmpty() {
+        let wrongCategory = try? arenaFilterPayload([
+            ["model_name": "Gamma", "organization": "anthropic", "rating": 1575.0, "rank": 1,
+             "category": "coding", "leaderboard_publish_date": "2026-12-18"],
+        ])
+        XCTAssertNotNil(wrongCategory)
+        XCTAssertThrowsError(try ArenaLeaderboardParser.decode(data: wrongCategory!, category: .overall, top: 25))
+        XCTAssertThrowsError(try ArenaLeaderboardParser.decode(data: Data("{\"rows\":[]}".utf8), category: .overall, top: 25))
+        XCTAssertThrowsError(try ArenaLeaderboardParser.decode(data: Data("not json".utf8), category: .coding, top: 25))
     }
 
-    func testAAMarkdownThrowsOnGarbage() {
-        XCTAssertThrowsError(try AALeaderboardParser.parse(markdown: Data("no table here".utf8)))
-        XCTAssertThrowsError(try AALeaderboardParser.parse(
-            markdown: Data("| a | b |\n| 1 | 2 |".utf8)
-        ))
-    }
-
-    func testAAMarkdownIgnoresUnknownColumns() throws {
-        let markdown = """
-        | # | model | org | new_metric | speed |
-        |---|---|---|---|---|
-        | 1 | M | O | 9 | 40 |
-        """
-        let rows = try AALeaderboardParser.parse(markdown: Data(markdown.utf8))
-        XCTAssertEqual(rows.count, 1)
-        XCTAssertEqual(rows[0].rank, 1, "# 别名也是 rank")
-        XCTAssertEqual(rows[0].creator, "O", "org 别名也是 creator")
-        XCTAssertEqual(rows[0].tokensPerSecond, 40)
-        XCTAssertEqual(rows[0].intelligence, nil, "未匹配列丢弃，不进任何字段")
-    }
-
-    func testAABuiltInSnapshotDecodesAndIsSequential() throws {
-        let rows = AALeaderboardSnapshot.rows
-        XCTAssertEqual(rows.count, 25)
-        for (index, row) in rows.enumerated() {
-            XCTAssertEqual(row.rank, index + 1, "内置快照 rank 从 1 连续递增")
+    func testArenaBuiltInSnapshotIsCompletePerCategory() throws {
+        let all = ArenaLeaderboardSnapshot.rows
+        XCTAssertEqual(all.count, 50)
+        for category in ArenaCategory.allCases {
+            let rows = ArenaLeaderboardSnapshot.rows(for: category)
+            XCTAssertEqual(rows.count, 25, "\(category.rawValue) 各 25 行")
+            for (index, row) in rows.enumerated() {
+                XCTAssertEqual(row.rank, index + 1, "举例：名次从 1 连续递增")
+                XCTAssertEqual(row.category, category)
+                XCTAssertFalse(row.model.isEmpty)
+                XCTAssertFalse(row.organization.isEmpty)
+                XCTAssertGreaterThan(row.rating, 0)
+                XCTAssertEqual(row.publishDate, ArenaLeaderboardSnapshot.publishDate)
+            }
+            // 同一分类内模型名唯一（同行 id 不会冲突）。
+            XCTAssertEqual(Set(rows.map(\.model)).count, 25)
         }
+        // 跨分类允许同名模型，但 id 带分类区分。
+        let overallFirst = ArenaLeaderboardSnapshot.rows(for: .overall)[0]
+        let codingFirst = ArenaLeaderboardSnapshot.rows(for: .coding)[0]
+        XCTAssertEqual(overallFirst.model, codingFirst.model)
+        XCTAssertNotEqual(overallFirst.id, codingFirst.id)
         // Codable 往返（restore 持久化走同一编码器）。
-        let data = try JSONEncoder().encode(rows)
-        let decoded = try JSONDecoder().decode([AALeaderboardRow].self, from: data)
-        XCTAssertEqual(decoded, rows)
-        // 内置快照抓取标签能解析（带或不带小数秒都兜底），且至少有表头三列之外的非空值。
-        XCTAssertNotNil(AALeaderboardSnapshot.builtInFetchedAtDate)
-        XCTAssertGreaterThan(rows.compactMap(\.intelligence).count, 0)
+        let data = try JSONEncoder().encode(all)
+        let decoded = try JSONDecoder().decode([ArenaLeaderboardRow].self, from: data)
+        XCTAssertEqual(decoded, all)
+        XCTAssertEqual(ArenaOrganization.displayName("openai"), "OpenAI")
+        XCTAssertEqual(ArenaOrganization.displayName("some-new-lab"), "some-new-lab")
+    }
+
+    // MARK: - Arena store 分支
+
+    func testArenaStoreFallsBackToSnapshotWithoutPersistedPayload() {
+        let store = ArenaLeaderboardStore(defaults: defaults)
+        XCTAssertTrue(store.isBuiltInSnapshot)
+        XCTAssertEqual(store.boards[.overall], ArenaLeaderboardSnapshot.rows(for: .overall))
+        XCTAssertEqual(store.boards[.coding], ArenaLeaderboardSnapshot.rows(for: .coding))
+    }
+
+    func testArenaStoreRestoresPersistedPayload() throws {
+        let remoteOverall = [ArenaLeaderboardSnapshot.rows(for: .overall)[0]]
+        let remoteCoding = [ArenaLeaderboardSnapshot.rows(for: .coding)[0]]
+        let payload = ["overall": remoteOverall, "coding": remoteCoding]
+        defaults.set(try JSONEncoder().encode(payload), forKey: "ccbar.rankings.arena.payload")
+        defaults.set(Date(), forKey: "ccbar.rankings.arena.fetchedAt")
+        let store = ArenaLeaderboardStore(defaults: defaults)
+        XCTAssertEqual(store.boards[.overall], remoteOverall)
+        XCTAssertEqual(store.boards[.coding], remoteCoding)
+        XCTAssertFalse(store.isBuiltInSnapshot)
+    }
+
+    func testArenaStorePartialPayloadKeepsSnapshotAndStaysUnsynced() throws {
+        // 只有 overall 一份历史脏缓存：缺失分类保留内置快照，且不当作已同步
+        //（否则 24h 内不会补拉缺失分类）。
+        let remoteOverall = [ArenaLeaderboardSnapshot.rows(for: .overall)[0]]
+        defaults.set(try JSONEncoder().encode(["overall": remoteOverall]), forKey: "ccbar.rankings.arena.payload")
+        defaults.set(Date(), forKey: "ccbar.rankings.arena.fetchedAt")
+        let store = ArenaLeaderboardStore(defaults: defaults)
+        XCTAssertEqual(store.boards[.overall], remoteOverall)
+        XCTAssertEqual(store.boards[.coding], ArenaLeaderboardSnapshot.rows(for: .coding))
+        XCTAssertTrue(store.isBuiltInSnapshot)
+    }
+
+    func testArenaStoreRefreshHonorsBackoffWithoutNetwork() async {
+        let store = ArenaLeaderboardStore(defaults: defaults)
+        defaults.set(Date().addingTimeInterval(3600), forKey: "ccbar.rankings.arena.backoffUntil")
+        let refreshed = await store.refreshIfNeeded()
+        XCTAssertFalse(refreshed, "冷却期内不发请求")
     }
 
     // MARK: - OpenRouter 解析
@@ -161,36 +217,7 @@ final class ModelRankingsTests: XCTestCase {
         XCTAssertEqual(rows[1].totalTokens, 150, "同模型多日累加")
     }
 
-    // MARK: - store 分支
-
-    func testAAStoreFallsBackToSnapshotOnFetchFailure() {
-        let store = AALeaderboardStore(defaults: defaults)
-        XCTAssertEqual(store.rows, AALeaderboardSnapshot.rows, "无持久化 payload 时回退内置快照")
-        XCTAssertTrue(store.isBuiltInSnapshot)
-        XCTAssertNotNil(AALeaderboardStore.sourceURL, "抓取地址已启用")
-
-        let expectation = expectation(description: "refreshIfNeeded")
-        Task { @MainActor in
-            let fetched = await store.refreshIfNeeded()
-            XCTAssertTrue(Thread.isMainThread)
-            // 真实网络环境不可控（可能成功也可能失败），断言只对失败分支成立：
-            // 失败时 rows 不清空、不静默丢数据。成功时 fetchedAt 已刷新。
-            if !fetched {
-                XCTAssertEqual(store.rows, AALeaderboardSnapshot.rows, "刷新失败不清空已有行")
-            }
-            expectation.fulfill()
-        }
-        wait(for: [expectation], timeout: 15)
-    }
-
-    func testAAStoreRestoresPersistedPayload() throws {
-        let remote = [AALeaderboardSnapshot.rows[0]]
-        defaults.set(try JSONEncoder().encode(remote), forKey: "ccbar.rankings.aa.payload")
-        defaults.set(Date(), forKey: "ccbar.rankings.aa.fetchedAt")
-        let store = AALeaderboardStore(defaults: defaults)
-        XCTAssertEqual(store.rows, remote)
-        XCTAssertFalse(store.isBuiltInSnapshot)
-    }
+    // MARK: - OpenRouter store 分支
 
     func testOpenRouterStoreRetryHonorsBackoffWithoutNetwork() {
         let store = OpenRouterRankingsStore(defaults: defaults)

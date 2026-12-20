@@ -17,21 +17,43 @@ nonisolated struct PricingUsageKey: Sendable, Hashable {
     }
 }
 
-/// models.dev 目录里的一个模型，只服务「模型」页展示，不参与本地计价。
+/// models.dev 目录里某 provider 的一条模型报价（provider × model）。
+/// 只服务「模型」页的 Models.dev 视图展示与详情，不参与本地计价。
+nonisolated struct ModelsDevOffer: Sendable, Codable, Equatable, Hashable, Identifiable {
+    var id: String { "\(providerID)|\(modelID)" }
+    var providerID: String
+    var providerName: String
+    var modelID: String
+    /// 与 `referenceProviderID` 同一规则（实验室自有优先、其余按低价），详情列表据此排序。
+    var isPreferred: Bool
+    var inputPrice: Double?
+    var outputPrice: Double?
+    var cacheReadPrice: Double?
+    var cacheWritePrice: Double?
+}
+
+/// models.dev 目录里按规范模型（canonical model）聚合后的一行。
 ///
-/// 与 `OpenCodeGoModel` 的区别：字段在这里已拍平成一层的 `Double` / `Int`，
-/// 不再保留服务端的嵌套结构；两种数据源在 UI 层再归一成 `CatalogRowModel`。
-nonisolated struct CatalogModel: Sendable, Codable, Equatable, Identifiable {
+/// `inputPrice` 等参考价由 `ModelsDevPricingDecoder` 选定：优先实验室自己的 provider 报价，
+/// 其次最低价的付费完整报价；`offers` 保留全部活跃报价供详情面板查看。
+nonisolated struct ModelsDevCanonicalModel: Sendable, Codable, Equatable, Identifiable {
+    /// 规范模型 ID，如 `openai/gpt-6.3-astra`。
     var id: String
     var name: String
-    /// 归一后的类型：`chat` / `embedding` / `image` / `speech` / `realtime` / `other`。
+    var labID: String
+    var labName: String
+    /// `chat` / `image` / `embedding` / `video` / `speech` / `transcription` / `reranking` / `realtime` / `other`。
     var type: String
     var inputPrice: Double?
     var outputPrice: Double?
     var cacheReadPrice: Double?
-    /// 缓存写入单价。多数 provider 按输入价的 1.25x / 2x 收，OpenAI 新模型另分 30m / 12h 两档；
-    /// models.dev 只给一个 `cache_write` 值，取不到就是 nil（不猜）。
     var cacheWritePrice: Double?
+    /// 参考报价对应的 provider 与 model ID；nil 表示该模型没有可用完整报价。
+    var referenceProviderID: String?
+    var referenceProviderName: String?
+    var referenceModelID: String?
+    /// 活跃报价的 provider 数（`offers` 按 provider 去重后计数，用于列表副标与详情）。
+    var providerCount: Int
     var contextLimit: Int?
     var outputLimit: Int?
     var family: String?
@@ -40,13 +62,7 @@ nonisolated struct CatalogModel: Sendable, Codable, Equatable, Identifiable {
     var lastUpdated: String?
     var description: String?
     var openWeights: Bool?
-}
-
-/// models.dev 里一个 provider 的模型目录。
-nonisolated struct ProviderCatalog: Sendable, Codable, Equatable {
-    var providerID: String
-    var name: String
-    var models: [CatalogModel]
+    var offers: [ModelsDevOffer]
 }
 
 /// 单次远端解码结果。Standard 与两种 App 的 Fast 必须分开保存，不能跨档位或跨 App 兜底。
@@ -54,8 +70,8 @@ nonisolated struct DecodedPricingRates: Sendable, Equatable {
     var standard: [String: ModelPrice] = [:]
     var codexFast: [String: ModelPrice] = [:]
     var claudeFast: [String: ModelPrice] = [:]
-    /// provider 维度的展示目录，仅 models.dev 解码器填充；计价链路不读它。
-    var providerCatalogs: [String: ProviderCatalog] = [:]
+    /// models.dev 规范模型目录，仅 models.dev 解码器填充；计价链路不读它。
+    var modelsDevCatalog: [ModelsDevCanonicalModel] = []
 }
 
 /// 单个远端价格源（LiteLLM / models.dev）的内存态与磁盘态。
@@ -72,11 +88,11 @@ nonisolated struct PricingSourceState: Sendable, Codable {
     /// Fast 价格采用 last-known 合并语义：上游移除已下线型号时仍保留历史日志计价能力。
     var codexFastRates: [String: ModelPrice] = [:]
     var claudeFastRates: [String: ModelPrice] = [:]
-    /// provider 维度的展示目录。只有 models.dev 有；缓存里缺这个字段时按空处理，
-    /// 不需要因此升级版本号（老缓存重新拉一次就会补上，但计价不受影响）。
-    var providerCatalogs: [String: ProviderCatalog] = [:]
+    /// models.dev 规范模型目录。缓存里缺这个字段时按空处理（老缓存的 `providerCatalogs`
+    /// 键会被忽略），下一次刷新时由补拉机制自动补上，不需要因此升级版本号。
+    var modelsDevCatalog: [ModelsDevCanonicalModel] = []
 
-    /// 显式解码：`providerCatalogs` 是后加字段，老缓存没有这个键。
+    /// 显式解码：`modelsDevCatalog` 是后加字段，老缓存没有这个键。
     /// 合成的 `Decodable` 不会在缺键时使用属性默认值，会让整份缓存解码失败、
     /// 连带丢掉已缓存的计价数据；这里对新增字段用 `decodeIfPresent` 保持向后兼容。
     init(from decoder: Decoder) throws {
@@ -88,7 +104,7 @@ nonisolated struct PricingSourceState: Sendable, Codable {
         standardRates = try container.decodeIfPresent([String: ModelPrice].self, forKey: .standardRates) ?? [:]
         codexFastRates = try container.decodeIfPresent([String: ModelPrice].self, forKey: .codexFastRates) ?? [:]
         claudeFastRates = try container.decodeIfPresent([String: ModelPrice].self, forKey: .claudeFastRates) ?? [:]
-        providerCatalogs = try container.decodeIfPresent([String: ProviderCatalog].self, forKey: .providerCatalogs) ?? [:]
+        modelsDevCatalog = try container.decodeIfPresent([ModelsDevCanonicalModel].self, forKey: .modelsDevCatalog) ?? []
     }
 
     init() {}
@@ -101,7 +117,7 @@ nonisolated struct PricingSourceState: Sendable, Codable {
         standardRates: [String: ModelPrice] = [:],
         codexFastRates: [String: ModelPrice] = [:],
         claudeFastRates: [String: ModelPrice] = [:],
-        providerCatalogs: [String: ProviderCatalog] = [:]
+        modelsDevCatalog: [ModelsDevCanonicalModel] = []
     ) {
         self.etag = etag
         self.fetchedAt = fetchedAt
@@ -110,7 +126,7 @@ nonisolated struct PricingSourceState: Sendable, Codable {
         self.standardRates = standardRates
         self.codexFastRates = codexFastRates
         self.claudeFastRates = claudeFastRates
-        self.providerCatalogs = providerCatalogs
+        self.modelsDevCatalog = modelsDevCatalog
     }
 }
 

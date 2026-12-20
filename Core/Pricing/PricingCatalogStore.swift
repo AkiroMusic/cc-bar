@@ -51,7 +51,10 @@ nonisolated final class PricingCatalogStore: @unchecked Sendable {
     private static let liteLLMURL = URL(
         string: "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
     )!
-    private static let modelsDevURL = URL(string: "https://models.dev/api.json")!
+    /// 用 `catalog.json?type=all`：与 `api.json` 同结构（计价用到的 provider/models 不变），
+    /// 另带顶层 `models` 规范模型元数据，且包含 `decision` 等默认省略的模型类型，
+    /// 供 Models.dev 页展示全部类型；一次请求同时服务计价与展示。
+    private static let modelsDevURL = URL(string: "https://models.dev/catalog.json?type=all")!
 
     private init() {
         state = OSAllocatedUnfairLock(initialState: CatalogState(active: AppRuntime.isRunningUnitTests ? PricingCatalogCachePayload() : PricingCatalogCache.load()))
@@ -150,14 +153,13 @@ nonisolated final class PricingCatalogStore: @unchecked Sendable {
         }
     }
 
-    /// 展示目录是否不完整：目录为空，或目录里没有任何模型带 `cacheWritePrice`。
+    /// 展示目录是否不完整：规范模型目录为空，或目录里没有任何模型带 `cacheWritePrice`
+    /// （旧版 4-provider 缓存或 `cache_write` 字段上线前的缓存）。
     private func hasIncompleteCatalog() -> Bool {
         state.withLock { catalog in
-            let providerCatalogs = (catalog.pending ?? catalog.active).modelsDev.providerCatalogs
-            if providerCatalogs.isEmpty { return true }
-            return !providerCatalogs.values.contains { provider in
-                provider.models.contains { $0.cacheWritePrice != nil }
-            }
+            let models = (catalog.pending ?? catalog.active).modelsDev.modelsDevCatalog
+            if models.isEmpty { return true }
+            return !models.contains { $0.offers.contains { $0.cacheWritePrice != nil } }
         }
     }
 
@@ -221,11 +223,11 @@ nonisolated final class PricingCatalogStore: @unchecked Sendable {
         }
     }
 
-    /// 展示目录的最新快照（pending 优先）。只读，不提交扫描边界。
-    func catalogSnapshot() -> (catalogs: [String: ProviderCatalog], fetchedAt: Date?) {
+    /// Models.dev 目录的最新快照（pending 优先）。只读，不提交扫描边界。
+    func catalogSnapshot() -> (models: [ModelsDevCanonicalModel], fetchedAt: Date?) {
         state.withLock { catalog in
             let payload = catalog.pending ?? catalog.active
-            return (payload.modelsDev.providerCatalogs, payload.modelsDev.fetchedAt)
+            return (payload.modelsDev.modelsDevCatalog, payload.modelsDev.fetchedAt)
         }
     }
 
@@ -445,9 +447,9 @@ nonisolated final class PricingCatalogStore: @unchecked Sendable {
                         // Fast 支持可能下线，但历史日志仍需按最后可靠价格计费；新增/改价覆盖，缺失不删除。
                         $0.codexFastRates.merge(rates.codexFast) { _, new in new }
                         $0.claudeFastRates.merge(rates.claudeFast) { _, new in new }
-                        // 目录是展示用的完整快照，直接替换：上游下线的模型不应该继续留在页面上。
-                        if !rates.providerCatalogs.isEmpty {
-                            $0.providerCatalogs = rates.providerCatalogs
+                        // 规范模型目录是展示用的完整快照，直接替换：上游下线的模型不应该继续留在页面上。
+                        if !rates.modelsDevCatalog.isEmpty {
+                            $0.modelsDevCatalog = rates.modelsDevCatalog
                         }
                         $0.etag = newEtag
                         $0.fetchedAt = now
@@ -551,7 +553,7 @@ enum PricingCatalogClient {
     }
 }
 
-/// 供「模型」页观察的 models.dev 目录快照。
+/// 供「模型」页（Models.dev 视图）观察的 models.dev 规范模型目录快照。
 ///
 /// `PricingCatalogStore` 是带锁的同步 class（被计价链路同步调用），不能直接给 SwiftUI 观察。
 /// 这里做一层薄的 `@Observable` 桥：页面触发刷新后，从 store 取一份快照放进可观察属性。
@@ -561,8 +563,8 @@ enum PricingCatalogClient {
 final class ModelsCatalogStore {
     static let shared = ModelsCatalogStore()
 
-    /// providerID → 目录。空字典表示还没拉到数据。
-    private(set) var catalogs: [String: ProviderCatalog] = [:]
+    /// 规范模型目录，按名称排序。空数组表示还没拉到数据。
+    private(set) var models: [ModelsDevCanonicalModel] = []
     private(set) var fetchedAt: Date?
     private(set) var isRefreshing = false
     private(set) var lastError: String?
@@ -575,12 +577,11 @@ final class ModelsCatalogStore {
         reloadFromDisk()
     }
 
-    /// 首次进入页面 / 切换数据源时调用：按现有到期规则刷新（或补拉缺失目录），然后重读快照。
+    /// 首次进入页面时调用：按现有到期规则刷新（或补拉缺失目录），然后重读快照。
     ///
     /// 自动加载放进一个**独立于视图的任务**并复用同一个句柄：
-    /// - 视图的 `.task(id: source)` 在切 provider 时会被取消，如果加载直接跑在
-    ///   视图任务里，请求会被取消，而替代视图的任务又会被 `isRefreshing` 挡掉，
-    ///   结果是目录一直空着、下一轮要等一小时。
+    /// - 视图的 `.task` 在切页时会被取消；加载直接跑在视图任务里的话请求会被取消，
+    ///   而替代视图的任务又会被 `isRefreshing` 挡掉，结果是目录一直空着、下一轮要等一小时。
     /// - 取消只影响等待方，不中断已发出的请求；多个视图任务共享同一次加载。
     func refreshIfNeeded() async {
         if let loadTask {
@@ -593,9 +594,7 @@ final class ModelsCatalogStore {
         // 更新的是底层 store；本类是拷贝。若先按旧 `fetchedAt` 判定「还在 24 小时内」
         // 就返回，`reloadFromSnapshot()` 永远不会执行，用户从设置页回来看到的还是旧价格。
         reloadFromSnapshot(keepErrorOnEmpty: true)
-        // 目录里一个 `cacheWritePrice` 都没有，说明是 `cache_write` 字段上线前的旧缓存：
-        // 即使 fetchedAt 还在 24 小时内也要往下走，让 `refreshIfNeededAndWait()` 补拉一次。
-        if !catalogs.isEmpty, hasAnyCacheWritePrice, let fetchedAt,
+        if !models.isEmpty, hasAnyCacheWritePrice, let fetchedAt,
            Date().timeIntervalSince(fetchedAt) < 24 * 3600 {
             return
         }
@@ -607,11 +606,11 @@ final class ModelsCatalogStore {
         await task.value
     }
 
-    /// 目录里是否有任何模型带缓存写入价。与 `PricingCatalogStore.hasIncompleteCatalog()`
-    /// 同一判定，只是数据范围限于本类持有的展示目录。
+    /// 目录里是否有任何报价带缓存写入价。与 `PricingCatalogStore.hasIncompleteCatalog()`
+    /// 同一判定，数据范围限于本类持有的展示目录。
     private var hasAnyCacheWritePrice: Bool {
-        catalogs.values.contains { provider in
-            provider.models.contains { $0.cacheWritePrice != nil }
+        models.contains { model in
+            model.offers.contains { $0.cacheWritePrice != nil }
         }
     }
 
@@ -647,7 +646,7 @@ final class ModelsCatalogStore {
         defer { isRefreshing = false }
 
         _ = await PricingCatalogStore.shared.forceRefreshModelsDevCatalog(
-            ignoresETag: catalogs.isEmpty,
+            ignoresETag: models.isEmpty,
             isManual: true
         )
         reloadFromSnapshot()
@@ -658,7 +657,7 @@ final class ModelsCatalogStore {
     ///   进入页面时的预同步传 true：那次只是对齐状态，没拿到数据不该覆盖已有的错误提示。
     private func reloadFromSnapshot(keepErrorOnEmpty: Bool = false) {
         let snapshot = PricingCatalogStore.shared.catalogSnapshot()
-        guard !snapshot.catalogs.isEmpty else {
+        guard !snapshot.models.isEmpty else {
             if !keepErrorOnEmpty {
                 // 网络失败且磁盘也没有目录：保留空态，并把原因带出去。
                 lastError = tr("No catalogue available yet.", "暂时没有可用的目录数据。")
@@ -666,10 +665,10 @@ final class ModelsCatalogStore {
             return
         }
         // 只在内容真的变化时打日志，避免每次进页面都刷一条。
-        if snapshot.catalogs != catalogs {
-            AppLog.info(.pricing, "models catalog synced providers=\(snapshot.catalogs.count)")
+        if snapshot.models != models {
+            AppLog.info(.pricing, "models.dev catalog synced models=\(snapshot.models.count)")
         }
-        catalogs = snapshot.catalogs
+        models = snapshot.models
         fetchedAt = snapshot.fetchedAt
         lastError = nil
     }
@@ -677,8 +676,8 @@ final class ModelsCatalogStore {
     /// 冷启动直接用磁盘缓存，不必先联网。
     private func reloadFromDisk() {
         let snapshot = PricingCatalogStore.shared.catalogSnapshot()
-        guard !snapshot.catalogs.isEmpty else { return }
-        catalogs = snapshot.catalogs
+        guard !snapshot.models.isEmpty else { return }
+        models = snapshot.models
         fetchedAt = snapshot.fetchedAt
     }
 }

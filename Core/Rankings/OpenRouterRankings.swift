@@ -112,7 +112,7 @@ final class OpenRouterRankingsStore {
         static let backoffUntil = "ccbar.rankings.openrouter.backoffUntil"
     }
 
-    /// 聚合后保留的行数，与 AA 榜单一致。
+    /// 聚合后保留的行数，与 Arena 榜单一致。
     static let topCount = 25
 
     /// 失败冷却：429 与其他失败同走 1h，不绕过退避。

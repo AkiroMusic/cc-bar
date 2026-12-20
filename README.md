@@ -37,8 +37,8 @@
 
 <p align="center">
   <img src="docs/Screenshots/statistics-pricing.png" width="400" alt="模型价格与缓存命中">
-  <img src="docs/Screenshots/statistics-rankings-aa.png" width="400" alt="AA 智能指数榜"><br>
-  <sub>模型价格（缓存命中滑杆）· AA 智能指数榜</sub>
+  <img src="docs/Screenshots/statistics-rankings-arena.png" width="400" alt="Arena 文本榜"><br>
+  <sub>模型价格（缓存命中滑杆）· Arena 文本榜</sub>
 </p>
 
 <p align="center">
@@ -80,9 +80,10 @@ cc-bar 展示两类数据：**订阅额度**通过各服务官方接口或官方
 ### 🧩 Fork 增强
 本 fork 维护的功能增强（上游未包含）：
 
-* **榜单页（RANKINGS）** — 统计页侧栏新增「榜单」组：Artificial Analysis 智能指数榜免配置直接看，OpenRouter 真实用量榜粘贴自己的 API Key 即可（只存本机钥匙串）；点模型行弹出详情，展示指数、价格、速度与数据来源。
+* **榜单页（RANKINGS）** — 统计页侧栏新增「榜单」组：Arena 文本榜（Overall / Coding，风格控制口径）免配置直接看，OpenRouter 真实用量榜粘贴自己的 API Key 即可（只存本机钥匙串）；点模型行弹出详情，展示评分、置信区间、票数与数据来源。
 * **缓存成本估算排序** — 模型页 Coding 口径按缓存命中与真实负载估算综合成本：输出权重取公开实测的 Coding 输出占比（约 0.4%），不再用固定比例混合；「缓存命中」滑杆可按自己的场景调整，命中率建议值取该供应商公开实测的平均值并自动更新参考数据，没有公开实测的明确标注。
-* **定价数据源拖拽排序** — 侧栏「定价」组内各数据源可上下拖拽调整顺序，跨启动保留。
+* **models.dev 规范模型目录页** — 侧栏「定价」组新增独立的 `models.dev` 页：按规范模型聚合全部活跃 provider 报价（约 700 行），参考价实验室自有优先、其次最低付费报价；页内可按模型 / ID / 供应商搜索，详情列出全部 provider 报价并标注参考报价；样本口径与 Coding / Chat / 输入 / 输出排序和命中率滑杆完全复用模型页。
+* **定价数据源拖拽排序** — 侧栏「定价」组内两项（OpenCode Go、models.dev）可上下拖拽调整顺序，跨启动保留。
 * **数学说明页** — 侧栏底部「数学 → 公式」集中解释购买力、Chat / Coding 口径、命中率建议值、条形归一化的全部公式与数据来源；数字随代码常量插值，公式可选中复制。
 * **模型 ID 一键复制** — 模型详情面板的「模型 ID」行带复制按钮，点击后对勾反馈，方便把原始模型 id 粘到 API / 工具配置里。
 

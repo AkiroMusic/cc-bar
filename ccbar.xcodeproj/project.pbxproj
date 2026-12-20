@@ -98,7 +98,7 @@
 		49C1EE03000000000001AABB /* dsh.svg in Resources */ = {isa = PBXBuildFile; fileRef = 49C1EE03000000000001AAAA /* dsh.svg */; };
 		49C1CC02000000000001AABB /* CommandCodeAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C1CC02000000000001AAAA /* CommandCodeAuth.swift */; };
 		49C1CC06000000000001AABB /* OpenCodeGoAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C1CC06000000000001AAAA /* OpenCodeGoAuth.swift */; };
-		49C5D11000000000001AABB /* AALeaderboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C5D11000000000001AAAA /* AALeaderboard.swift */; };
+		49C5D11000000000001AABB /* ArenaLeaderboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C5D11000000000001AAAA /* ArenaLeaderboard.swift */; };
 		49C5D12000000000001AABB /* OpenRouterRankings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C5D12000000000001AAAA /* OpenRouterRankings.swift */; };
 		49C5D13000000000001AABB /* OpenRouterAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C5D13000000000001AAAA /* OpenRouterAuth.swift */; };
 		49C5D14000000000001AABB /* RankingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C5D14000000000001AAAA /* RankingsView.swift */; };
@@ -260,7 +260,7 @@
 		49C1EE03000000000001AAAA /* dsh.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = dsh.svg; sourceTree = "<group>"; };
 		49C1CC02000000000001AAAA /* CommandCodeAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandCodeAuth.swift; sourceTree = "<group>"; };
 		49C1CC06000000000001AAAA /* OpenCodeGoAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenCodeGoAuth.swift; sourceTree = "<group>"; };
-		49C5D11000000000001AAAA /* AALeaderboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AALeaderboard.swift; sourceTree = "<group>"; };
+		49C5D11000000000001AAAA /* ArenaLeaderboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArenaLeaderboard.swift; sourceTree = "<group>"; };
 		49C5D12000000000001AAAA /* OpenRouterRankings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenRouterRankings.swift; sourceTree = "<group>"; };
 		49C5D13000000000001AAAA /* OpenRouterAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenRouterAuth.swift; sourceTree = "<group>"; };
 		49C5D14000000000001AAAA /* RankingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankingsView.swift; sourceTree = "<group>"; };
@@ -587,7 +587,7 @@
 		49C5D100000000000001AAAA /* Rankings */ = {
 			isa = PBXGroup;
 			children = (
-				49C5D11000000000001AAAA /* AALeaderboard.swift */,
+				49C5D11000000000001AAAA /* ArenaLeaderboard.swift */,
 				49C5D12000000000001AAAA /* OpenRouterRankings.swift */,
 			);
 			path = Rankings;
@@ -938,7 +938,7 @@
 				49C1B157000000000001AABB /* PricingCatalogModels.swift in Sources */,
 				49C2B102000000000001AAAA /* PricingRules.swift in Sources */,
 				49C2B10A000000000001AAAA /* CatalogCodingValue.swift in Sources */,
-				49C5D11000000000001AABB /* AALeaderboard.swift in Sources */,
+				49C5D11000000000001AABB /* ArenaLeaderboard.swift in Sources */,
 				49C5D12000000000001AABB /* OpenRouterRankings.swift in Sources */,
 				49C5D13000000000001AABB /* OpenRouterAuth.swift in Sources */,
 				49C5D14000000000001AABB /* RankingsView.swift in Sources */,

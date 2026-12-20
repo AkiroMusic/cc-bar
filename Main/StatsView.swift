@@ -349,9 +349,9 @@ enum StatsViewMode: Hashable, CaseIterable {
     case projects
     /// 额度：当前周期卡 + 额度变化时间线（原 Cycles 与 Timeline 合并）。
     case quota
-    /// 模型目录：OpenCode Go 公开端点 + models.dev 的 Claude / Codex / Gemini / Command Code。
+    /// 模型目录：OpenCode Go 公开端点 + models.dev 规范模型目录。
     case models
-    /// 榜单：AA 智能指数榜 + OpenRouter 用量榜（数据源见 `RankingsSource`）。
+    /// 榜单：Arena 文本榜 + OpenRouter 用量榜（数据源见 `RankingsSource`）。
     case rankings
     /// 数学说明：模型页口径、命中率建议值与条形映射的公式与数据来源，纯静态参考页。
     case math
@@ -939,8 +939,8 @@ struct StatsView: View {
             }
 
             // 定价类视图单独成组：它不属于「用量统计」，数据来自远端公开目录，
-            // 与本地日志和额度周期都无关。每个数据源各占一项，直接点套餐名切换，
-            // 不再在页内再放一层 provider 分段控件。
+            // 与本地日志和额度周期都无关。固定两项：OpenCode Go 与 models.dev，
+            // 点名字直接切换数据源；可上下拖拽调整顺序，落位后写入设置。
             sidebarGroup(title: "Pricing", chinese: "定价") {
                 ForEach(orderedCatalogSources) { source in
                     sidebarItem(
@@ -952,7 +952,6 @@ struct StatsView: View {
                         session.modelsSource = source
                         viewMode = .models
                     }
-                    // 上下拖拽调整顺序，落位后写入设置。拖拽只改顺序，不切页。
                     .onDrag {
                         draggedCatalogSource = source
                         return NSItemProvider(object: source.rawValue as NSString)
@@ -973,12 +972,12 @@ struct StatsView: View {
             // 各榜单一项、直接点名称切换，不做拖拽排序。
             sidebarGroup(title: "Rankings", chinese: "榜单") {
                 sidebarItem(
-                    english: "Artificial Analysis",
-                    chinese: "Artificial Analysis",
+                    english: "Arena",
+                    chinese: "Arena",
                     icon: "trophy",
-                    active: viewMode == .rankings && session.rankingsSource == .aa
+                    active: viewMode == .rankings && session.rankingsSource == .arena
                 ) {
-                    session.rankingsSource = .aa
+                    session.rankingsSource = .arena
                     viewMode = .rankings
                 }
                 sidebarItem(
@@ -4155,6 +4154,9 @@ private struct CatalogDetailSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     pricingSection
+                    if !model.offers.isEmpty {
+                        offersSection
+                    }
                     if model.peakFactor != nil {
                         peakSection
                     }
@@ -4276,6 +4278,51 @@ private struct CatalogDetailSheet: View {
         }
     }
 
+    /// models.dev 规范模型的全部活跃 provider 报价：第一行是参考报价（实验室自有优先、
+    /// 其余按 Chat 混合价最低），其余按同一顺序列出。价格不完整的行照实显示 `—`。
+    private var offersSection: some View {
+        section(tr("Provider offers (\(model.offers.count))", "供应商报价（\(model.offers.count)）")) {
+            VStack(spacing: 6) {
+                if let provider = model.referenceProviderName {
+                    Text(tr(
+                        "Reference price from \(provider). Other providers below are sorted by Chat blend; rows without a complete input/output quote do not rank.",
+                        "参考价来自 \(provider)。下方其余 provider 按对话综合价排序；输入 / 输出报价不完整的行不参与排名。"
+                    ))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(model.offers) { offer in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        HStack(spacing: 4) {
+                            if offer.isPreferred {
+                                Image(systemName: "star.fill")
+                                    .font(.system(size: 8))
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                            Text(offer.providerName)
+                                .font(.system(size: 11, weight: offer.isPreferred ? .semibold : .regular))
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                        Spacer(minLength: 6)
+                        Text(offer.modelID)
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .frame(maxWidth: 120, alignment: .trailing)
+                        Text("\(CatalogPriceFormat.value(offer.inputPrice, isCurrency: true)) / \(CatalogPriceFormat.value(offer.outputPrice, isCurrency: true))")
+                            .font(.system(size: 10.5, weight: offer.isPreferred ? .semibold : .regular, design: .monospaced))
+                            .foregroundStyle(offer.isPreferred ? Color.primary : Color.primary.opacity(0.8))
+                            .lineLimit(1)
+                            .frame(width: 104, alignment: .trailing)
+                    }
+                }
+            }
+        }
+    }
+
     private var peakSection: some View {
         section(tr("Peak hours", "高峰时段")) {
             VStack(spacing: 6) {
@@ -4390,10 +4437,19 @@ private struct CatalogDetailSheet: View {
         section(tr("Identity", "标识")) {
             VStack(spacing: 6) {
                 row(tr("Source", "数据源"), source.label)
-                modelIDRow
+                if let labName = model.labName {
+                    row(tr("Lab", "实验室"), labName)
+                }
                 if let canonical = model.canonicalId {
                     row(tr("Canonical ID", "规范 ID"), canonical, mono: true)
                 }
+                if model.providerCount > 0 {
+                    row(tr("Providers", "供应商数"), String(model.providerCount))
+                }
+                if let provider = model.referenceProviderName {
+                    row(tr("Reference offer", "参考报价"), provider)
+                }
+                modelIDRow
                 if let featured = model.featured {
                     row(tr("Featured", "推荐"), featured ? tr("Yes", "是") : tr("No", "否"))
                 }
@@ -4467,56 +4523,14 @@ private extension Decimal {
 
 // MARK: - 模型与价格（OpenCode Go + models.dev）
 //
-// 页内按数据源切换：
+// 侧栏定价组固定两项：
 // - OpenCode Go：`GET https://opencode.ai/inference/go/v1/models`，带档位月额度与高峰倍率，
 //   由 `OpenCodeGoModelsStore` 持有（5 小时刷新 + 手动刷新，失败保留旧数据）
-// - Claude / Codex / Gemini / Command Code：models.dev 目录，随 `PricingCatalogStore`
-//   既有的 24 小时刷新一起更新，不额外发请求
+// - models.dev：`GET https://models.dev/catalog.json?type=all`，按规范模型聚合全部活跃 provider
+//   报价，随 `PricingCatalogStore` 的 24 小时刷新一起更新，不额外发请求；详情保留全部 provider 报价
 //
 // 两种数据源在 UI 层归一成 `CatalogRowModel`，排序、条形、详情共用一套逻辑。
 // 本页与本地用量、额度周期都无关，所以不走概览 / 额度共用的画布，而是整页 + 内部滚动。
-
-/// 模型目录的数据源。顺序即页内分段控件顺序，`openCodeGo` 固定为默认。
-/// 值是品牌名，中英文一致，不需要走 `tr`。
-enum ModelCatalogSource: String, CaseIterable, Identifiable, Hashable {
-    case openCodeGo
-    case anthropic
-    case openai
-    case google
-    case commandcode
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .openCodeGo: return "OpenCode Go"
-        case .anthropic: return "Claude"
-        case .openai: return "Codex"
-        case .google: return "Gemini"
-        case .commandcode: return "Command Code"
-        }
-    }
-
-    /// 只有 OpenCode Go 的公开端点按模型返回套餐月额度，其他订阅是百分比窗口，没有这个概念。
-    var supportsTierAllowance: Bool { self == .openCodeGo }
-}
-
-extension ModelCatalogSource {
-    /// 按用户保存的顺序排列。未知原始值忽略，缺失的数据源按 `allCases` 顺序补在末尾，
-    /// 因此新增 provider 时老用户的顺序仍然有效，新项不会凭空消失。
-    static func ordered(from stored: [String]) -> [ModelCatalogSource] {
-        var seen = Set<ModelCatalogSource>()
-        var result: [ModelCatalogSource] = []
-        for raw in stored {
-            guard let source = ModelCatalogSource(rawValue: raw), seen.insert(source).inserted else { continue }
-            result.append(source)
-        }
-        for source in allCases where !seen.contains(source) {
-            result.append(source)
-        }
-        return result
-    }
-}
 
 /// 排序口径。全部按「性价比」降序：1 美元能买到的量与价格成反比，所以便宜的在最上、最贵的在最下。
 /// 条形长度与右侧数值始终取同一口径，避免两套刻度。
@@ -4739,6 +4753,14 @@ struct CatalogRowModel: Identifiable {
     let featured: Bool?
     /// 当前所选档位的月额度。非 Go 数据源或该模型无额度时为 nil。
     let monthlyAllowance: Double?
+    /// models.dev 的实验室名（如 `Anthropic`）；OpenCode Go 恒为 nil。
+    let labName: String?
+    /// models.dev 参考报价来自哪个 provider（如 `Anthropic`）；OpenCode Go 恒为 nil。
+    let referenceProviderName: String?
+    /// models.dev 活跃报价的去重 provider 数；OpenCode Go 为 0。
+    let providerCount: Int
+    /// models.dev 该规范模型的全部活跃 provider 报价；OpenCode Go 恒为空。
+    let offers: [ModelsDevOffer]
 
     var isFree: Bool { inputPrice == 0 && outputPrice == 0 }
     var isRankedLLM: Bool { type == "chat" }
@@ -4768,11 +4790,15 @@ extension CatalogRowModel {
             description: model.description,
             openWeights: model.openWeights,
             featured: model.go?.featured,
-            monthlyAllowance: tier.monthlyAllowance(model)
+            monthlyAllowance: tier.monthlyAllowance(model),
+            labName: nil,
+            referenceProviderName: nil,
+            providerCount: 0,
+            offers: []
         )
     }
 
-    init(dev model: CatalogModel) {
+    init(dev model: ModelsDevCanonicalModel) {
         self.init(
             id: "dev:\(model.id)",
             rawID: model.id,
@@ -4794,7 +4820,11 @@ extension CatalogRowModel {
             description: model.description,
             openWeights: model.openWeights,
             featured: nil,
-            monthlyAllowance: nil
+            monthlyAllowance: nil,
+            labName: model.labName,
+            referenceProviderName: model.referenceProviderName,
+            providerCount: model.providerCount,
+            offers: model.offers
         )
     }
 }
@@ -5053,7 +5083,7 @@ private struct ModelsTopBarDetail: View {
     private var modelCount: Int {
         switch source {
         case .openCodeGo: return goStore.models.count
-        default: return devStore.catalogs[source.rawValue]?.models.count ?? 0
+        case .modelsDev: return devStore.models.count
         }
     }
 
@@ -5210,6 +5240,8 @@ private struct ModelsPricingPanel: View {
 
     /// 详情面板的当前模型。用 item 形式，nil 即关闭。
     @State private var detailModel: CatalogRowModel?
+    /// models.dev 目录模型多（700+），按名称 / 模型 ID / 实验室 / 供应商过滤。
+    @State private var searchText = ""
 
     /// 已排好序的行与条形区间。拖动命中率滑杆时每帧都会重算 body，
     /// 若把排序和取价留在 computed property 里，140 个模型每帧要做一次
@@ -5222,6 +5254,8 @@ private struct ModelsPricingPanel: View {
         var sort: CatalogSort
         var hitRate: Double
         var tier: OpenCodeGoTier
+        /// models.dev 页搜索词；OpenCode Go 页忽略。
+        var query: String
         /// 数据版本：价格目录或 Go 模型列表刷新后必须重排。
         var dataVersion: Int
     }
@@ -5241,9 +5275,20 @@ private struct ModelsPricingPanel: View {
         switch source {
         case .openCodeGo:
             return goStore.models.map { CatalogRowModel(go: $0, tier: tier) }
-        default:
-            guard let catalog = devStore.catalogs[source.rawValue] else { return [] }
-            return catalog.models.map(CatalogRowModel.init(dev:))
+        case .modelsDev:
+            let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let all = devStore.models.map(CatalogRowModel.init(dev:))
+            guard !trimmed.isEmpty else { return all }
+            return all.filter { model in
+                model.displayName.localizedCaseInsensitiveContains(trimmed)
+                    || model.rawID.localizedCaseInsensitiveContains(trimmed)
+                    || (model.labName?.localizedCaseInsensitiveContains(trimmed) ?? false)
+                    || (model.referenceProviderName?.localizedCaseInsensitiveContains(trimmed) ?? false)
+                    || model.offers.contains { offer in
+                        offer.providerName.localizedCaseInsensitiveContains(trimmed)
+                            || offer.modelID.localizedCaseInsensitiveContains(trimmed)
+                    }
+            }
         }
     }
 
@@ -5254,6 +5299,7 @@ private struct ModelsPricingPanel: View {
             sort: sort,
             hitRate: cacheHitRate,
             tier: tier,
+            query: source == .modelsDev ? searchText : "",
             dataVersion: dataVersion
         )
     }
@@ -5262,9 +5308,8 @@ private struct ModelsPricingPanel: View {
     private var dataVersion: Int {
         switch source {
         case .openCodeGo: return goStore.models.count &* 1_000_003 &+ Int(goStore.fetchedAt?.timeIntervalSince1970 ?? 0)
-        default:
-            let catalog = devStore.catalogs[source.rawValue]
-            return (catalog?.models.count ?? 0) &* 1_000_003
+        case .modelsDev:
+            return devStore.models.count &* 1_000_003
                 &+ Int(devStore.fetchedAt?.timeIntervalSince1970 ?? 0)
         }
     }
@@ -5380,6 +5425,16 @@ private struct ModelsPricingPanel: View {
                 Spacer(minLength: 0)
             }
 
+            if source == .modelsDev {
+                StatsSearchField(
+                    prompt: tr("Search models, IDs or providers", "搜索模型、ID 或供应商"),
+                    text: $searchText,
+                    height: 22,
+                    masksInPrivacyMode: false
+                )
+                .frame(maxWidth: 280)
+            }
+
             // 第三行只在 Coding 口径出现：命中率滑杆 + 建议值。
             // 独占一行是因为最小窗宽下五段排序 + 档位 + 滑杆放不进同一条，
             // 挤在一起会把每段压到缩字。
@@ -5402,8 +5457,8 @@ private struct ModelsPricingPanel: View {
             )
         }
         return tr(
-            "Longer bar = more tokens per $1. Prices from models.dev, refreshed daily.",
-            "条越长，$1 能买到的 token 越多。价格来自 models.dev，每天刷新。"
+            "Longer bar = more tokens per $1. One row per canonical model. Reference price from models.dev, refreshed daily.",
+            "条越长，$1 能买到的 token 越多。每个规范模型一行，参考价来自 models.dev，每天刷新。"
         )
     }
 
@@ -5424,6 +5479,7 @@ private struct ModelsPricingPanel: View {
                             }
                             CatalogModelRow(
                                 model: model,
+                                source: source,
                                 sort: sort,
                                 cacheHitRate: cacheHitRate,
                                 scaleMin: scaleBounds?.min,
@@ -5446,6 +5502,7 @@ private struct ModelsPricingPanel: View {
                                 }
                                 CatalogModelRow(
                                     model: model,
+                                    source: source,
                                     sort: sort,
                                     cacheHitRate: cacheHitRate,
                                     scaleMin: nil,
@@ -5488,14 +5545,14 @@ private struct ModelsPricingPanel: View {
     private var isRefreshing: Bool {
         switch source {
         case .openCodeGo: return goStore.isRefreshing
-        default: return devStore.isRefreshing
+        case .modelsDev: return devStore.isRefreshing
         }
     }
 
     private var errorText: String? {
         switch source {
         case .openCodeGo: return goStore.lastError
-        default: return devStore.lastError
+        case .modelsDev: return devStore.lastError
         }
     }
 
@@ -5519,7 +5576,7 @@ private struct ModelsPricingPanel: View {
                     Task {
                         switch source {
                         case .openCodeGo: await goStore.refresh()
-                        default: await devStore.refresh()
+                        case .modelsDev: await devStore.refresh()
                         }
                     }
                 }
@@ -5544,6 +5601,7 @@ private struct ModelsPricingPanel: View {
 /// 第二行输入价、输出价、缓存读取价与所选档位月额度。
 private struct CatalogModelRow: View {
     let model: CatalogRowModel
+    let source: ModelCatalogSource
     let sort: CatalogSort
     /// Coding 口径的缓存命中率。其他口径不使用，但仍显式透传，
     /// 避免行内自己挑默认值。
@@ -5685,6 +5743,18 @@ private struct CatalogModelRow: View {
                 detail(label: tr("in", "输入"), value: model.inputPrice)
                 detail(label: tr("out", "输出"), value: model.outputPrice)
                 detail(label: tr("cache", "缓存"), value: model.cacheReadPrice)
+                if source == .modelsDev, let labName = model.labName {
+                    Text(verbatim: labName)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                    if model.providerCount > 0 {
+                        Text(tr("(\(model.providerCount) providers)", "（\(model.providerCount) 家）"))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
+                }
                 // 档位已在面板顶部选择，行内只写「quota」，不重复档位名。
                 // 没有该档位额度的模型不占一列，避免整行都是「额度 —」。
                 if showsAllowance, let allowance = model.monthlyAllowance {
@@ -5785,6 +5855,9 @@ private struct CatalogModelRow: View {
     private var tooltip: String {
         var parts: [String] = []
         if let canonical = model.canonicalId { parts.append(canonical) }
+        if let provider = model.referenceProviderName {
+            parts.append(tr("reference price from \(provider)", "参考报价来自 \(provider)"))
+        }
         if let context = model.contextLimit { parts.append(tr("context \(context)", "上下文 \(context)")) }
         if let output = model.outputLimit { parts.append(tr("max output \(output)", "最大输出 \(output)")) }
         if let factor = model.peakFactor, factor != 1 {

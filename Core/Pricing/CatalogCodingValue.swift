@@ -117,6 +117,18 @@ nonisolated enum CatalogCacheBenchmarks {
             Entry("OpenCode", 0.9375, note: "Requesty 2026-10，Anthropic 后端口径", inAverage: false),
             Entry("OpenCode", 0.9465, note: "Requesty 2026-11，Anthropic 后端口径", inAverage: false),
         ],
+        // models.dev 页混装所有供应商，单一家族的实测不适用，没有建议值；把已整理的
+        // 各生态公开实测汇总展示，口径不符的只展示不进均值。
+        "modelsDev": [
+            Entry("Claude Code（十周聚合）", 0.9516, note: "arXiv 2611.20873，Anthropic 后端", inAverage: false),
+            Entry("Claude Code（官方 /usage 示例）", 0.9495, note: "官方文档，Anthropic 后端", inAverage: false),
+            Entry("Claude Code", 0.8522, note: "Requesty 2026-10，Anthropic 后端", inAverage: false),
+            Entry("Claude Code", 0.8935, note: "Requesty 2026-11，Anthropic 后端", inAverage: false),
+            Entry("Codex（全部请求）", 0.9300, note: "wokey.ai 2026-12-01 周，OpenAI 后端", inAverage: false),
+            Entry("Vertex (Gemini) provider 级", 0.4521, note: "Requesty 2026-11，全 workload", inAverage: false),
+            Entry("Gemini 4 Hydrogen", 0.9530, note: "Requesty coding benchmark", inAverage: false),
+            Entry("DeepSeek 网关级", 0.8568, note: "Requesty 2026-11，DeepSeek 家流量", inAverage: false),
+        ],
     ]
 
     /// 该供应商页可展示的全部公开实测（含口径不符的条目）。
@@ -160,7 +172,8 @@ nonisolated enum CatalogCacheBenchmarks {
 // MARK: - 远端命中率快照
 
 /// Requesty 数据页 provider 级的一行，解析自 `data.json`。
-/// `catalogSourceID` 是它在本 App 中归属的模型页（`ModelCatalogSource.rawValue`）。
+/// `catalogSourceID` 是它在本 App 中归属的模型页（原四 provider 页的 key：
+/// `anthropic` / `openai` / `google` / `commandcode`，对应 `CatalogCacheBenchmarks` 的内置样本表）。
 nonisolated struct CatalogBenchmarkProviderRow: Sendable, Equatable, Codable {
     var providerKey: String
     var displayLabel: String
