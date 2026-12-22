@@ -1,6 +1,6 @@
 # GitHub Release 更新说明
 
-每次发布都在此目录新增一份与 tag 同名的文件，例如发布 `v1.0.40` 时创建 `release-notes/v1.0.40.md`。该文件和版本号一起提交；GitHub Actions 会校验它存在且非空，然后把**全文原样**作为 Release 正文。
+每次发布都在此目录新增一份与 tag 同名的文件，例如发布 `v1.0.40` 时创建 `release-notes/v1.0.40.md`。该文件和版本号一起提交；发布流程会校验它存在且非空，然后把**全文原样**作为 Release 正文（个人 fork 在本机发布，见 [docs/打包发布.md](../docs/打包发布.md)）。
 
 Release 标题沿用 tag 名（如 `v1.0.40`）。个人 fork `AkiroMusic/cc-bar` 的版本号与上游同步，标题自动加 `(fork)` 后缀区分，见 [打包发布.md](../docs/打包发布.md)。
 

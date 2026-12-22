@@ -37,6 +37,7 @@ echo "本地规则 revision=$revision"
 
 # 与 CI 相同的护栏：内容相同跳过；revision 不比已发布的大就拒绝，提示加 revision。
 published_revision=0
+rm -rf build/published
 if gh release download "$RULES_TAG" --pattern pricing-rules.json --dir build/published 2>/dev/null; then
     if cmp -s "$RULES_PATH" build/published/pricing-rules.json; then
         echo "已发布的规则文件与本次相同，跳过上传。"
@@ -64,9 +65,11 @@ fi
 [[ -x "$sign_update" ]] || { echo "找不到 Sparkle sign_update；请检查 SPM artifact。" >&2; exit 1; }
 
 # 私钥只经 stdin 交给 sign_update；临时密钥文件退出即删，任何路径都不打印私钥。
+# 密钥用 mktemp -d 的目录里一个尚不存在的路径：generate_keys -x 拒绝覆盖已存在的文件。
 umask 077
-keyfile="$(mktemp -t ccbar-ed)"
-trap 'rm -f "$keyfile"' EXIT
+keydir="$(mktemp -d -t ccbar-ed)"
+keyfile="$keydir/key"
+trap 'rm -rf "$keydir"' EXIT
 if [[ -n "${SPARKLE_PRIVATE_ED_KEY:-}" ]]; then
     signature=$(printf '%s\n' "$SPARKLE_PRIVATE_ED_KEY" \
         | env -u SPARKLE_PRIVATE_ED_KEY "$sign_update" --ed-key-file - --disable-signing-warning -p dist/pricing-rules.json)

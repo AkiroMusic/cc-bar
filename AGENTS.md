@@ -135,20 +135,38 @@ open -n "$(xcodebuild -project ccbar.xcodeproj -scheme ccbar -configuration Debu
 这是用户预先授权的固定发布指令，出现这句话（或明显同义的表述，如「发布一下」「发个新版本」）时按下面四步顺序执行，**不用逐步等确认**。`发版` 是首选的最短触发词；tag 推送成功后，立即汇报新版本号、提交、Actions / Release 链接和本版更新说明全文即可。
 
 1. **提交代码**：把当前工作区未提交的改动按仓库惯例的 commit message 风格提交（可用 `git-commit-messages` skill；无关改动分开提交，不要混在一起）。
-2. **编写用户更新说明**：对比上一个 `v*` tag 与当前代码、提交和文档，只提炼真实、用户可感知的新增功能、问题修复、体验优化和必要注意事项；不要罗列 commit、文件、重构、CI 或版本号。创建 `release-notes/vX.Y.Z.md`，先读 [release-notes/README.md](release-notes/README.md)，按其中的撰写流程和自检问题写：开头一句话说出本版最主要的变化，下面不分组列出条目，每条一行；不用分类组头、`#` 标题和图片，不加安装说明等每版重复的固定段落。再按同一文档「近期新功能」一节检查并更新 `release-notes/highlights.md`。Release 正文由本版说明加 `highlights.md` 拼成，Release 标题沿用默认的 tag 名；个人 fork 由 workflow 自动加 ` (fork)` 后缀，正文需在首句点明本版对应的上游版本。
+2. **编写用户更新说明**：对比上一个 `v*` tag 与当前代码、提交和文档，只提炼真实、用户可感知的新增功能、问题修复、体验优化和必要注意事项；不要罗列 commit、文件、重构、CI 或版本号。创建 `release-notes/vX.Y.Z.md`，先读 [release-notes/README.md](release-notes/README.md)，按其中的撰写流程和自检问题写：开头一句话说出本版最主要的变化，下面不分组列出条目，每条一行；不用分类组头、`#` 标题和图片，不加安装说明等每版重复的固定段落。再按同一文档「近期新功能」一节检查并更新 `release-notes/highlights.md`。Release 正文由本版说明加 `highlights.md` 拼成，Release 标题沿用默认的 tag 名；个人 fork 在本机发版时手动加 ` (fork)` 后缀（`--title "vX.Y.Z (fork)"`），正文需在首句点明本版对应的上游版本。
 3. **版本号 +1**：修改 `ccbar.xcodeproj/project.pbxproj` 里两处 `MARKETING_VERSION`（Debug/Release 配置各一处，要同时改），patch 位 +1（如 `1.0.0` → `1.0.1`），除非用户明确要求升 minor/major。个人 fork 改为与上游版本号同步（见 [docs/打包发布.md](docs/打包发布.md)「个人 fork」），不自行 +1。把版本号、`release-notes/vX.Y.Z.md` 和改动过的 `release-notes/highlights.md` 一起单独提交，message 形如 `chore: 发布 vX.Y.Z`。
-4. **触发远程构建发布**：推送分支 + 打带 `v` 前缀的 tag 触发 [.github/workflows/release.yml](.github/workflows/release.yml)，由 GitHub 的 macOS runner 自动运行 `scripts/build.sh`、读取同名更新说明，并将 `dist/CCBar.dmg`、`dist/CCBar.app.zip`、`dist/appcast.xml`、`dist/release-notes.md` 与 `dist/version.json`（新版读取签名 appcast，version.json 保留给旧客户端；均由 workflow 生成，本地打包不产出）挂到 GitHub Release：
+4. **本机打包并发布（不用云端 Actions）**：fork 仓库已手动禁用 GitHub Actions（`Release` 与 `Pricing Rules` 两个 workflow 均为 `disabled_manually`），**不要重新启用，不要用云端 Actions 构建或发布**。推送分支和 tag 后在本机完成全部打包与发布：
    ```bash
+   # 1) 推送分支 + tag（tag 指向已提交的发布 commit，不要用 gh release create 自动建 tag）
    git push origin main
-   git tag vX.Y.Z
-   git push origin vX.Y.Z
-   ```
+   git tag -f vX.Y.Z HEAD && git push origin vX.Y.Z
 
-- **更新日志由 AI 在发布前编写**：`release-notes/vX.Y.Z.md` 是该版本唯一的 Release Notes 来源；GitHub Actions 会校验其存在且非空，然后把全文原样放在 Release 正文开头，后面追加 `release-notes/highlights.md` 的近期新功能（为空则不追加）；缺失时不会创建 Release。应用内更新内容与 Release 正文一致（本版说明在前、近期新功能在后），跨版本更新也只显示最新版这份内容。它不是传统的聚合 `CHANGELOG.md`，每个版本只保留一份面向用户的说明。
+   # 2) 本机构建 + 打包（SPARKLE_PUBLIC_ED_KEY 取工程内 fork 公钥）
+   SPARKLE_PUBLIC_ED_KEY="<fork 公钥>" ./scripts/build.sh
+
+   # 3) 本机生成签名更新源（私钥从登录钥匙串临时导出，用后删除）
+   #    appcast.xml / release-notes.md / version.json 写入 dist/
+   python3 scripts/generate-update-feed.py --tag vX.Y.Z --repository AkiroMusic/cc-bar \
+     --app build/Build/Products/Release/CCBar.app --dist dist \
+     --sign-update build/SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update
+
+   # 4) 组装 Release 正文并建 draft → 上传 5 个产物 → 校验 → 发布为 latest
+   #    draft 标题用 "vX.Y.Z (fork)"；用 --verify-tag 指向已存在的远端 tag
+   gh release create vX.Y.Z --repo AkiroMusic/cc-bar --verify-tag \
+     --title "vX.Y.Z (fork)" --notes-file dist/release-body.md --draft
+   gh release upload vX.Y.Z --repo AkiroMusic/cc-bar --clobber \
+     dist/CCBar.dmg dist/CCBar.app.zip dist/appcast.xml dist/release-notes.md dist/version.json
+   gh release edit vX.Y.Z --repo AkiroMusic/cc-bar --draft=false --latest
+   ```
+   `dist/release-body.md` 由 `release-notes/vX.Y.Z.md` + 空行 + `<br>` + 空行 + `release-notes/highlights.md` 拼成。
+
+- **更新日志由 AI 在发布前编写**：`release-notes/vX.Y.Z.md` 是该版本唯一的 Release Notes 来源，全文原样放在 Release 正文开头，后面追加 `release-notes/highlights.md` 的近期新功能（为空则不追加）。应用内更新内容与 Release 正文一致（本版说明在前、近期新功能在后），跨版本更新也只显示最新版这份内容。它不是传统的聚合 `CHANGELOG.md`，每个版本只保留一份面向用户的说明。
 - **版本号从 `1.0.0` 重新起算**：仓库早期（`73ddff4` 之前）用过不带 `v` 前缀的 `0.x.y` 裸版本号 tag，那批是历史遗留，不再接续；新发布一律带 `v` 前缀，从 `v1.0.0` 开始。
-- tag 必须和已提交的 `MARKETING_VERSION` 一致，tag 本身不改版本号，只是给已提交好的版本打标记。
+- tag 必须和已提交的 `MARKETING_VERSION` 一致，tag 本身不改版本号，只是给已提交好的版本打标记。fork 的 `vX.Y.Z` tag 指向 fork 自己的发布 commit（不是上游同名 tag）。
 - 打错 tag 可撤销：`git tag -d vX.Y.Z && git push origin :vX.Y.Z`。
-- `git push origin vX.Y.Z` 成功即代表本地发版操作完成；只汇报版本号、提交、Actions / Release 链接和本版更新说明全文，**不得主动查询、等待或轮询** CI、Release 或产物状态。只有用户明确要求“看进度”“确认发布成功”或“检查产物”时，才查询远端状态。
+- 本机发布完成后只汇报版本号、提交、Release 链接和本版更新说明全文即可，不需要查询或轮询任何 CI 状态（fork 已无云端 Actions）。
 - 如果用户只是单独说「打个正式版」但没有前面步骤的上下文（比如工作区本来就是干净的），照样按这四步走，第 1 步无改动则跳过、直接从第 2 步开始。
 
 ### 只改价格（不发版）
@@ -157,5 +175,5 @@ open -n "$(xcodebuild -project ccbar.xcodeproj -scheme ccbar -configuration Debu
 
 - 只改规则文件，并把 `revision` 加 1；不改 `MARKETING_VERSION`，不打 tag，不写 `release-notes`。
 - 价格写成十进制字符串，分段时间写 UTC 的 ISO 8601 时刻；格式与校验规则见 `docs/技术实现.md` §7.6，发布流程见 `docs/打包发布.md`「价格规则发布」。
-- 改动合入 main 后由 `.github/workflows/pricing-rules.yml` 签名并上传到固定 tag `pricing-rules` 的 prerelease，用户 App 自动拉取。提交、推送仍按协作规则等用户指令。
+- 改动合入 main 后在本机运行 `scripts/publish-pricing-rules.sh`（Bash 版等价流程，签名并上传到固定 tag `pricing-rules` 的 prerelease，用户 App 自动拉取）。**不要用云端 `pricing-rules.yml` workflow**——fork 已禁用它。提交、推送仍按协作规则等用户指令。
 - 数据文件表达不了的新计价方式要改代码并提高 `PricingRules.supportedSchemaVersion`，走正常发版；过渡期内不要把远端文件的 `schemaVersion` 提高。
