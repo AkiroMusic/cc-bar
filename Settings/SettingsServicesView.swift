@@ -11,6 +11,7 @@ struct SettingsServicesView: View {
     let onShowCodexResetCredits: () -> Void
     let onShowCommandCodeSheet: () -> Void
     let onShowOpenCodeGoSheet: () -> Void
+    let onShowOpenKodoSheet: () -> Void
 
     @State private var showUndetected = true
 
@@ -388,6 +389,12 @@ struct SettingsServicesView: View {
             return (appState.commandCodeAccount?.email, nil, appState.commandCodeAccount != nil)
         case .opencodeGo:
             return (nil, nil, appState.opencodeGoAccount != nil)
+        case .openKodo:
+            return (
+                appState.openKodoEmail ?? appState.openKodoAccount?.email,
+                appState.openKodoQuota?.planType,
+                appState.openKodoAccount != nil
+            )
         }
     }
 
@@ -499,6 +506,12 @@ struct SettingsServicesView: View {
                 "用量：使用 OpenCode Go 模型的对话计入 OpenCode 或 Pi 的统计。"
             ))
             isDetected = info.signedIn
+        case .openKodo:
+            sourceLines.append(tr(
+                "Usage: OpenKodo requests made through Claude Code, Codex, OpenCode or Pi are counted under those agents.",
+                "用量：通过 Claude Code、Codex、OpenCode 或 Pi 发出的 OpenKodo 请求计入对应 Agent 的统计。"
+            ))
+            isDetected = info.signedIn
         }
         if (effectiveLocalOnly || isOnlineOnlyPaused), settings.isProviderEnabled(app) {
             isDetected = true
@@ -581,6 +594,9 @@ struct SettingsServicesView: View {
             if app == .opencodeGo {
                 actions.append(ServiceAction(title: tr("Enter Credentials…", "填写凭据…"), action: onShowOpenCodeGoSheet))
             }
+            if app == .openKodo {
+                actions.append(ServiceAction(title: tr("Enter Credentials…", "填写凭据…"), action: onShowOpenKodoSheet))
+            }
             if claudeDesktopDenied, info.signedIn {
                 actions.append(authorizeClaudeDesktop)
             }
@@ -599,6 +615,8 @@ struct SettingsServicesView: View {
             connectAction = ServiceAction(title: tr("Enter Credentials…", "填写凭据…"), action: onShowCommandCodeSheet)
         } else if !isDetected, app == .opencodeGo {
             connectAction = ServiceAction(title: tr("Enter Credentials…", "填写凭据…"), action: onShowOpenCodeGoSheet)
+        } else if !isDetected, app == .openKodo {
+            connectAction = ServiceAction(title: tr("Enter Credentials…", "填写凭据…"), action: onShowOpenKodoSheet)
         } else {
             connectAction = nil
         }
@@ -774,6 +792,9 @@ struct SettingsServicesView: View {
         case .opencodeGo:
             tr("Quota: reads the OpenCode Go API key from OpenCode, Pi, the OPENCODE_API_KEY environment variable, or the one you entered (stored in Keychain), and asks OpenCode for remaining quota.",
                "额度：读取 OpenCode、Pi 中的 OpenCode Go API Key、环境变量 OPENCODE_API_KEY 或手动填写的 Key（保存在钥匙串），向 OpenCode 查询剩余额度。")
+        case .openKodo:
+            tr("Quota: reads the OpenKodo API key from the OPENKODO_API_KEY environment variable, the OpenKodo CLI config, or the one you entered (stored in Keychain), and asks OpenKodo's official usage endpoint for remaining quota.",
+               "额度：读取环境变量 OPENKODO_API_KEY、OpenKodo CLI 配置或手动填写的 Key（保存在钥匙串），向 OpenKodo 官方额度接口查询剩余额度。")
         }
     }
 
@@ -791,6 +812,8 @@ struct SettingsServicesView: View {
             tr("Sign in with the Command Code CLI to detect it, or", "登录 Command Code CLI 后自动识别，或")
         case .opencodeGo:
             tr("Connect OpenCode Go in OpenCode or Pi to detect it, or", "在 OpenCode 或 Pi 中连接 OpenCode Go 后自动识别，或")
+        case .openKodo:
+            tr("Sign in with the OpenKodo CLI to detect it, or", "用 OpenKodo CLI 登录后自动识别，或")
         }
     }
 
@@ -806,6 +829,8 @@ struct SettingsServicesView: View {
             tr("Turning on fetches Command Code quota online.", "开启后会联网查询 Command Code 额度。")
         case .opencodeGo:
             tr("Turning on fetches OpenCode Go quota online.", "开启后会联网查询 OpenCode Go 额度。")
+        case .openKodo:
+            tr("Turning on fetches OpenKodo quota online.", "开启后会联网查询 OpenKodo 额度。")
         default:
             nil
         }

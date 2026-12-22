@@ -64,6 +64,11 @@ nonisolated struct QuotaCachePayload: Sendable, Equatable, Codable {
         set { providers[.opencodeGo] = newValue }
     }
 
+    var openKodo: QuotaCacheRecord? {
+        get { providers[.openKodo] }
+        set { providers[.openKodo] = newValue }
+    }
+
     private enum CodingKeys: String, CodingKey {
         case version
         case providers

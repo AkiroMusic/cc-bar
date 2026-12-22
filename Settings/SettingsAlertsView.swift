@@ -155,8 +155,8 @@ struct SettingsAlertsView: View {
                 SettingsRow(
                     label: "Billing cycle quota",
                     chinese: "计费周期额度",
-                    desc: "Cursor Total / Auto / API, and Command Code and OpenCode Go monthly quotas.",
-                    chineseDesc: "Cursor Total／Auto／API，以及 Command Code、OpenCode Go 月额度"
+                    desc: "Cursor Total / Auto / API, and Command Code, OpenCode Go and OpenKodo monthly quotas.",
+                    chineseDesc: "Cursor Total／Auto／API，以及 Command Code、OpenCode Go、OpenKodo 月额度"
                 ) {
                     Toggle(tr("Billing cycle quota", "计费周期额度"), isOn: Binding(
                         get: { settings.quotaAlertBillingCycleEnabled },

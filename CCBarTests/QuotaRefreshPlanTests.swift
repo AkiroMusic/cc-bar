@@ -312,7 +312,7 @@ final class QuotaRefreshPlanTests: XCTestCase {
         settings.setProviderLocalOnly(true, for: .codex)
         settings.setProviderLocalOnly(true, for: .claude)
         settings.setProviderLocalOnly(true, for: .antigravity)
-        for app in [QuotaApp.cursor, .commandCode, .opencodeGo] {
+        for app in [QuotaApp.cursor, .commandCode, .opencodeGo, .openKodo] {
             var display = settings.providerDisplaySettings[app, default: .defaults(for: app)]
             display.enabled = false
             settings.providerDisplaySettings[app] = display

@@ -90,6 +90,7 @@ extension QuotaApp {
         case .cursor: .cursorAccent
         case .commandCode: Color(red: 24 / 255, green: 24 / 255, blue: 27 / 255)
         case .opencodeGo: .opencodeAccent
+        case .openKodo: .openKodoAccent
         }
     }
 }

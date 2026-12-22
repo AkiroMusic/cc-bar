@@ -109,6 +109,11 @@
 		49C1CC07000000000001AABB /* OpenCodeGoQuotaClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C1CC07000000000001AAAA /* OpenCodeGoQuotaClient.swift */; };
 		49C1CC04000000000001AABB /* CommandCodeCredentialSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C1CC04000000000001AAAA /* CommandCodeCredentialSheet.swift */; };
 		49C1CC08000000000001AABB /* OpenCodeGoCredentialSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C1CC08000000000001AAAA /* OpenCodeGoCredentialSheet.swift */; };
+		49C6D100000000000001AABB /* OpenKodoAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C6D100000000000001AAAA /* OpenKodoAuth.swift */; };
+		49C6D110000000000001AABB /* OpenKodoQuotaClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C6D110000000000001AAAA /* OpenKodoQuotaClient.swift */; };
+		49C6D120000000000001AABB /* OpenKodoCredentialSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C6D120000000000001AAAA /* OpenKodoCredentialSheet.swift */; };
+		49C6D130000000000001AABB /* OpenKodoQuotaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C6D130000000000001AAAA /* OpenKodoQuotaTests.swift */; };
+		49C6D140000000000001AABB /* openkodo.svg in Resources */ = {isa = PBXBuildFile; fileRef = 49C6D140000000000001AAAA /* openkodo.svg */; };
 		49C1B150000000000001AABB /* UsageModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C1B150000000000001AAAA /* UsageModels.swift */; };
 		49C1B151000000000001AABB /* Pricing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C1B151000000000001AAAA /* Pricing.swift */; };
 		49C1B152000000000001AABB /* JSONLLineReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C1B152000000000001AAAA /* JSONLLineReader.swift */; };
@@ -272,6 +277,11 @@
 		49C1CC07000000000001AAAA /* OpenCodeGoQuotaClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenCodeGoQuotaClient.swift; sourceTree = "<group>"; };
 		49C1CC04000000000001AAAA /* CommandCodeCredentialSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandCodeCredentialSheet.swift; sourceTree = "<group>"; };
 		49C1CC08000000000001AAAA /* OpenCodeGoCredentialSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenCodeGoCredentialSheet.swift; sourceTree = "<group>"; };
+		49C6D100000000000001AAAA /* OpenKodoAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenKodoAuth.swift; sourceTree = "<group>"; };
+		49C6D110000000000001AAAA /* OpenKodoQuotaClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenKodoQuotaClient.swift; sourceTree = "<group>"; };
+		49C6D120000000000001AAAA /* OpenKodoCredentialSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenKodoCredentialSheet.swift; sourceTree = "<group>"; };
+		49C6D130000000000001AAAA /* OpenKodoQuotaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenKodoQuotaTests.swift; sourceTree = "<group>"; };
+		49C6D140000000000001AAAA /* openkodo.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = openkodo.svg; sourceTree = "<group>"; };
 		49C1B150000000000001AAAA /* UsageModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageModels.swift; sourceTree = "<group>"; };
 		49C1B151000000000001AAAA /* Pricing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pricing.swift; sourceTree = "<group>"; };
 		49C1B152000000000001AAAA /* JSONLLineReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JSONLLineReader.swift; sourceTree = "<group>"; };
@@ -477,6 +487,7 @@
 				49C2E108000000000001AAAA /* SettingsGeneralView.swift */,
 				49C1CC04000000000001AAAA /* CommandCodeCredentialSheet.swift */,
 				49C1CC08000000000001AAAA /* OpenCodeGoCredentialSheet.swift */,
+				49C6D120000000000001AAAA /* OpenKodoCredentialSheet.swift */,
 				49C1B194000000000001AAAA /* ImportedCodexAccountsView.swift */,
 				49C1B195000000000001AAAA /* CodexResetCreditsDetailView.swift */,
 			);
@@ -497,6 +508,7 @@
 				49C1D100000000000001AAAA /* AntigravityCredentials.swift */,
 				49C1CC02000000000001AAAA /* CommandCodeAuth.swift */,
 				49C1CC06000000000001AAAA /* OpenCodeGoAuth.swift */,
+				49C6D100000000000001AAAA /* OpenKodoAuth.swift */,
 				49C5D13000000000001AAAA /* OpenRouterAuth.swift */,
 				49C1B103000000000001AAAA /* CodexAuth.swift */,
 				49C1B104000000000001AAAA /* ClaudeAuth.swift */,
@@ -537,6 +549,7 @@
 				49C1BC10000000000001AAAA /* CursorQuotaClient.swift */,
 				49C1CC03000000000001AAAA /* CommandCodeQuotaClient.swift */,
 				49C1CC07000000000001AAAA /* OpenCodeGoQuotaClient.swift */,
+				49C6D110000000000001AAAA /* OpenKodoQuotaClient.swift */,
 				49C1B128000000000001AAAA /* CodexResetCreditsClient.swift */,
 				49C1B123000000000001AAAA /* ClaudeQuotaClient.swift */,
 				49C1B125000000000001AAAA /* ClaudeTokenRefresher.swift */,
@@ -557,6 +570,7 @@
 				49C1CC01000000000001AAAA /* commandcode.svg */,
 				49C1EE01000000000001AAAA /* pi.svg */,
 				49C1EE02000000000001AAAA /* opencode.svg */,
+				49C6D140000000000001AAAA /* openkodo.svg */,
 				49C1EE03000000000001AAAA /* dsh.svg */,
 				49C1EE04000000000001AAAA /* ccbar.svg */,
 			);
@@ -678,6 +692,7 @@
 				49C1BF02000000000001AAAA /* QuotaRefreshPlanTests.swift */,
 				49C1CC05000000000001AAAA /* CommandCodeQuotaTests.swift */,
 				49C1CC09000000000001AAAA /* OpenCodeGoQuotaTests.swift */,
+				49C6D130000000000001AAAA /* OpenKodoQuotaTests.swift */,
 				49C5D15000000000001AAAA /* ModelRankingsTests.swift */,
 				49C1BF03000000000001AAAA /* ImportedCodexStoreTests.swift */,
 				49C1BF04000000000001AAAA /* ScannerIncrementalTests.swift */,
@@ -839,6 +854,7 @@
 				49C1CC01000000000001AABB /* commandcode.svg in Resources */,
 				49C1EE01000000000001AABB /* pi.svg in Resources */,
 				49C1EE02000000000001AABB /* opencode.svg in Resources */,
+				49C6D140000000000001AABB /* openkodo.svg in Resources */,
 				49C1EE03000000000001AABB /* dsh.svg in Resources */,
 				49C1EE04000000000001AABB /* ccbar.svg in Resources */,
 			);
@@ -870,6 +886,7 @@
 				4931AC642FC02A4200EE598C /* SettingsRootView.swift in Sources */,
 				49C1CC04000000000001AABB /* CommandCodeCredentialSheet.swift in Sources */,
 				49C1CC08000000000001AABB /* OpenCodeGoCredentialSheet.swift in Sources */,
+				49C6D120000000000001AABB /* OpenKodoCredentialSheet.swift in Sources */,
 				4931AC652FC02A4200EE598C /* PopoverRootView.swift in Sources */,
 				4931AC662FC02A4200EE598C /* AppState.swift in Sources */,
 				4931AC672FC02A4200EE598C /* AppDelegate.swift in Sources */,
@@ -879,6 +896,7 @@
 				49C1D100000000000001AABB /* AntigravityCredentials.swift in Sources */,
 				49C1CC02000000000001AABB /* CommandCodeAuth.swift in Sources */,
 				49C1CC06000000000001AABB /* OpenCodeGoAuth.swift in Sources */,
+				49C6D100000000000001AABB /* OpenKodoAuth.swift in Sources */,
 				49C1BC13000000000001AABB /* CursorUsageCache.swift in Sources */,
 				49C1B103000000000001AABB /* CodexAuth.swift in Sources */,
 				49C1B104000000000001AABB /* ClaudeAuth.swift in Sources */,
@@ -892,6 +910,7 @@
 				49C1BC10000000000001AABB /* CursorQuotaClient.swift in Sources */,
 				49C1CC03000000000001AABB /* CommandCodeQuotaClient.swift in Sources */,
 				49C1CC07000000000001AABB /* OpenCodeGoQuotaClient.swift in Sources */,
+				49C6D110000000000001AABB /* OpenKodoQuotaClient.swift in Sources */,
 				49C1BC14000000000001AABB /* CursorUsageFetcher.swift in Sources */,
 				49C1B128000000000001AABB /* CodexResetCreditsClient.swift in Sources */,
 				49C1BF01000000000001AABB /* QuotaRefreshPlan.swift in Sources */,
@@ -996,6 +1015,7 @@
 				49C1BF02000000000001AABB /* QuotaRefreshPlanTests.swift in Sources */,
 				49C1CC05000000000001AABB /* CommandCodeQuotaTests.swift in Sources */,
 				49C1CC09000000000001AABB /* OpenCodeGoQuotaTests.swift in Sources */,
+				49C6D130000000000001AABB /* OpenKodoQuotaTests.swift in Sources */,
 				49C5D15000000000001AABB /* ModelRankingsTests.swift in Sources */,
 				49C1BF03000000000001AABB /* ImportedCodexStoreTests.swift in Sources */,
 				49C1BF04000000000001AABB /* ScannerIncrementalTests.swift in Sources */,

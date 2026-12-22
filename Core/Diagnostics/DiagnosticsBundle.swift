@@ -197,6 +197,7 @@ enum DiagnosticsBundle {
         out.row("verbose logging", String(settings.verboseLogging))
         out.row("command code credential", settings.commandCodeCredentialPreference.rawValue)
         out.row("opencode go credential", settings.opencodeGoCredentialPreference.rawValue)
+        out.row("openkodo credential", settings.openKodoCredentialPreference.rawValue)
         out.row("onboarding completed", String(settings.didCompleteOnboarding))
         for provider in QuotaProviderDescriptor.allProviders {
             out.row(
@@ -255,6 +256,13 @@ enum DiagnosticsBundle {
             out.row("opencode go", "source=\(c.source.rawValue)")
         } else {
             out.row("opencode go", "not loaded: \(Redact.message(appState.opencodeGoError))")
+        }
+        if let c = appState.openKodoAccount {
+            out.row("openkodo", "source=\(c.source.rawValue)"
+                + " account=\(Redact.account(appState.openKodoEmail ?? c.email))"
+                + " plan=\(appState.openKodoQuota?.planType ?? "—")")
+        } else {
+            out.row("openkodo", "not loaded: \(Redact.message(appState.openKodoError))")
         }
         out.row("imported codex accounts", String(appState.importedCodexAccounts.count))
     }

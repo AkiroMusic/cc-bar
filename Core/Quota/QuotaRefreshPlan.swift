@@ -11,6 +11,7 @@ struct QuotaRefreshPlan: Equatable, Sendable {
     var refreshCursorUsage: Bool
     var refreshCommandCode: Bool
     var refreshOpenCodeGo: Bool
+    var refreshOpenKodo: Bool
     /// 有可见导入 Codex 账号时需要调度导入刷新（是否真正刷新仍按各账号
     /// 自身 `visibleInPopover` 过滤；此处只表达"存在可见项"）。
     var refreshImported: Bool
@@ -31,6 +32,7 @@ struct QuotaRefreshPlan: Equatable, Sendable {
         showCursorUsage: Bool = false,
         showCommandCode: Bool = false,
         showOpenCodeGo: Bool = false,
+        showOpenKodo: Bool = false,
         hasVisibleImported: Bool
     ) -> QuotaRefreshPlan {
         QuotaRefreshPlan(
@@ -41,6 +43,7 @@ struct QuotaRefreshPlan: Equatable, Sendable {
             refreshCursorUsage: showCursorUsage,
             refreshCommandCode: showCommandCode,
             refreshOpenCodeGo: showOpenCodeGo,
+            refreshOpenKodo: showOpenKodo,
             refreshImported: hasVisibleImported,
             canMirrorPrimary: showCodex
         )
@@ -91,7 +94,7 @@ nonisolated enum QuotaRefreshPolicy {
         switch app {
         // 仅通过官方 agy CLI 低频查额度，跟随全局刷新间隔但至少隔 5 分钟，避免高频冷启动子进程或触发风控。
         case .antigravity: return 5 * 60
-        case .codex, .claude, .cursor, .commandCode, .opencodeGo: return defaultMinSuccessInterval
+        case .codex, .claude, .cursor, .commandCode, .opencodeGo, .openKodo: return defaultMinSuccessInterval
         }
     }
 
@@ -103,7 +106,7 @@ nonisolated enum QuotaRefreshPolicy {
             guard consecutiveFailures > 0 else { return nil }
             let exponent = Double(min(consecutiveFailures - 1, 2))
             return min(15 * 60 * pow(2, exponent), 60 * 60)
-        case .codex, .claude, .cursor, .commandCode, .opencodeGo: return nil
+        case .codex, .claude, .cursor, .commandCode, .opencodeGo, .openKodo: return nil
         }
     }
 
@@ -111,7 +114,7 @@ nonisolated enum QuotaRefreshPolicy {
     static func clearsBackoffOnSuccess(_ app: QuotaApp, source: QuotaSnapshotSource) -> Bool {
         switch app {
         case .claude: return source == .api
-        case .codex, .antigravity, .cursor, .commandCode, .opencodeGo: return true
+        case .codex, .antigravity, .cursor, .commandCode, .opencodeGo, .openKodo: return true
         }
     }
 }

@@ -272,6 +272,10 @@ struct PopoverRootView: View {
             email = nil
             plan = nil
             fallback = "OpenCode"
+        case .openKodo:
+            email = appState.openKodoEmail ?? appState.openKodoAccount?.email
+            plan = appState.openKodoQuota?.planType
+            fallback = "OpenKodo"
         }
         return ProviderHeaderMeta(
             plan: nonEmptyText(plan),
@@ -386,7 +390,7 @@ struct PopoverRootView: View {
             return todayCostIncludingOtherAgents(appState.antigravityTodayCost, for: .antigravity)
         case .cursor:
             return cursorTodayCost
-        case .commandCode, .opencodeGo:
+        case .commandCode, .opencodeGo, .openKodo:
             return nil
         }
     }

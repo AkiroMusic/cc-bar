@@ -232,7 +232,7 @@ final class QuotaNotificationService {
                 previous: account.windows[key], window: limit.window, kind: limit.kind,
                 threshold: prefs.threshold, observationID: observation.id, now: observation.observedAt,
                 baseline: baseline, allowBillingCycle: observation.raw.app == .cursor || limit.id == "command-code-monthly"
-                    || limit.id == "opencode-go-monthly"
+                    || limit.id == "opencode-go-monthly" || limit.id == "openkodo-monthly"
             ) else { continue }
             account.windows[key] = result.record
             if rebuildingAll { next.baselineEntries[baselineKey]?.insert(key) }

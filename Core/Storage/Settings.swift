@@ -169,7 +169,7 @@ struct ProviderDisplaySettings: Sendable, Codable, Equatable {
             enabledByDefault
         case .cursor:
             ProviderDisplaySettings(enabled: false, menuBar: false, popover: true, floatingHUD: false)
-        case .commandCode, .opencodeGo:
+        case .commandCode, .opencodeGo, .openKodo:
             ProviderDisplaySettings(enabled: false, menuBar: true, popover: true, floatingHUD: true)
         }
     }
@@ -217,6 +217,14 @@ nonisolated enum ServiceOrderItem: Hashable, Sendable {
 /// OpenCode Go 凭据来源偏好，取值与 `CommandCodeCredentialPreference` 相同。
 /// 声明为 nonisolated：凭据读取在后台任务里比较它。
 nonisolated enum OpenCodeGoCredentialPreference: String, CaseIterable, Identifiable, Codable, Sendable {
+    case automatic
+    case manual
+
+    var id: String { rawValue }
+}
+
+/// OpenKodo 凭据来源偏好，取值与 `OpenCodeGoCredentialPreference` 相同。
+nonisolated enum OpenKodoCredentialPreference: String, CaseIterable, Identifiable, Codable, Sendable {
     case automatic
     case manual
 
@@ -293,6 +301,11 @@ final class SettingsStore {
     // OpenCode Go 套餐档位：模型价格页按档位展示月额度。API 不返回用户实际档位，只能手选。
     var opencodeGoTier: OpenCodeGoTier {
         didSet { defaults.set(opencodeGoTier.rawValue, forKey: Keys.opencodeGoTier) }
+    }
+
+    // OpenKodo 凭据来源偏好
+    var openKodoCredentialPreference: OpenKodoCredentialPreference {
+        didSet { defaults.set(openKodoCredentialPreference.rawValue, forKey: Keys.openKodoCredentialPreference) }
     }
 
     // 兼容现有调用方的语义化入口。
@@ -622,6 +635,8 @@ final class SettingsStore {
         opencodeGoCredentialPreference = OpenCodeGoCredentialPreference(rawValue: ogpRaw) ?? .automatic
         let ogtRaw = defaults.string(forKey: Keys.opencodeGoTier) ?? OpenCodeGoTier.go.rawValue
         opencodeGoTier = OpenCodeGoTier(rawValue: ogtRaw) ?? .go
+        let okpRaw = defaults.string(forKey: Keys.openKodoCredentialPreference) ?? OpenKodoCredentialPreference.automatic.rawValue
+        openKodoCredentialPreference = OpenKodoCredentialPreference(rawValue: okpRaw) ?? .automatic
         Self.reconcileServiceSwitches(
             providers: &providerDisplaySettings,
             usage: &usageServiceVisibility,
@@ -1187,5 +1202,6 @@ final class SettingsStore {
         static let commandCodeCredentialPreference = "ccbar.settings.commandCodeCredentialPreference"
         static let opencodeGoCredentialPreference = "ccbar.settings.opencodeGoCredentialPreference"
         static let opencodeGoTier = "ccbar.settings.opencodeGoTier"
+        static let openKodoCredentialPreference = "ccbar.settings.openKodoCredentialPreference"
     }
 }

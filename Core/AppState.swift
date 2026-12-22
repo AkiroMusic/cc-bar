@@ -194,6 +194,13 @@ final class AppState {
             }
         }
     }
+    var openKodoAccount: OpenKodoAuthSession? {
+        didSet {
+            if oldValue?.apiKey != openKodoAccount?.apiKey {
+                primaryAlertEntryVersions[.openKodo, default: 0] &+= 1
+            }
+        }
+    }
     var codexError: String?
     var claudeError: String?
     /// 用户拒绝过读取 Claude Desktop 登录所需的钥匙串授权，且本机有 Desktop 登录数据。
@@ -208,6 +215,8 @@ final class AppState {
     private var isPresentingCursorAccessAlert = false
     var commandCodeError: String?
     var opencodeGoError: String?
+    var openKodoError: String?
+    var openKodoEmail: String?
 
     // MARK: 导入的 Codex 副账号
     //
@@ -332,6 +341,22 @@ final class AppState {
         get { refreshState(for: .opencodeGo) }
         set { updatePrimaryState(.opencodeGo) { $0.refresh = newValue } }
     }
+    var openKodoQuota: QuotaSnapshot? {
+        get { quotaSnapshot(for: .openKodo) }
+        set { updatePrimaryState(.openKodo) { $0.snapshot = newValue } }
+    }
+    var openKodoQuotaError: String? {
+        get { quotaError(for: .openKodo) }
+        set { updatePrimaryState(.openKodo) { $0.error = newValue } }
+    }
+    var openKodoQuotaSource: QuotaSnapshotSource? {
+        get { quotaSource(for: .openKodo) }
+        set { updatePrimaryState(.openKodo) { $0.source = newValue } }
+    }
+    var openKodoRefreshState: QuotaRefreshState {
+        get { refreshState(for: .openKodo) }
+        set { updatePrimaryState(.openKodo) { $0.refresh = newValue } }
+    }
     var quotaHistory = QuotaHistoryPayload()
     var quotaCycles = QuotaCyclePayload()
 
@@ -382,6 +407,9 @@ final class AppState {
         case .opencodeGo:
             // Go 没有账号资料，只能用 key 的完整 SHA-256 摘要区分账号；摘要不可逆，不含 key 片段。
             return QuotaAlertIdentity(app: app, accountID: opencodeGoAccount?.accountKey, userID: nil)
+        case .openKodo:
+            // OpenKodo 同样以 key 的完整 SHA-256 摘要区分账号，不依赖可变的 email。
+            return QuotaAlertIdentity(app: app, accountID: openKodoAccount?.accountKey, userID: nil)
         }
     }
 
@@ -394,6 +422,7 @@ final class AppState {
         case .cursor: name = cursorAccount?.email
         case .commandCode: name = commandCodeAccount?.login ?? commandCodeAccount?.email
         case .opencodeGo: name = nil
+        case .openKodo: name = openKodoEmail ?? openKodoAccount?.email
         }
         return nonEmpty(name) ?? QuotaProviderDescriptor.descriptor(for: app)?.title ?? app.rawValue
     }
@@ -550,6 +579,7 @@ final class AppState {
             handleCursorAccessRequest()
             await loadCommandCode(allowDuringTermination: true)
             await loadOpenCodeGo(allowDuringTermination: true)
+            await loadOpenKodo(allowDuringTermination: true)
         }
         recordCachedQuotaCycleObservations()
         logCredentialSummary()
@@ -693,6 +723,7 @@ final class AppState {
             showCursorUsage: settings.isUsageServiceVisible(.cursor),
             showCommandCode: settings.isQuotaActive(for: .commandCode),
             showOpenCodeGo: settings.isQuotaActive(for: .opencodeGo),
+            showOpenKodo: settings.isQuotaActive(for: .openKodo),
             hasVisibleImported: !settings.isEffectiveLocalOnly(for: .codex)
                 && importedCodexAccounts.contains(where: \.visibleInPopover)
         )
@@ -704,7 +735,7 @@ final class AppState {
             antigravity=\(plan.refreshAntigravity) cursor=\(plan.refreshCursor) \
             cursorUsage=\(plan.refreshCursorUsage) \
             commandCode=\(plan.refreshCommandCode) opencodeGo=\(plan.refreshOpenCodeGo) \
-            imported=\(plan.refreshImported)
+            openKodo=\(plan.refreshOpenKodo) imported=\(plan.refreshImported)
             """)
         // 第一步串行读本地凭据。读取可能弹出钥匙串授权框，串行时一次只出现一个。
         if plan.refreshCodex {
@@ -731,6 +762,10 @@ final class AppState {
         if plan.refreshOpenCodeGo {
             guard isQuotaRefreshCurrent(for: .opencodeGo, generation: refreshGenerations[.opencodeGo, default: 0]) else { return }
             await loadOpenCodeGo()
+        }
+        if plan.refreshOpenKodo {
+            guard isQuotaRefreshCurrent(for: .openKodo, generation: refreshGenerations[.openKodo, default: 0]) else { return }
+            await loadOpenKodo()
         }
         // 第二步各服务并发取数，一个服务超时不再推迟其他服务。子任务都回到 MainActor 执行，
         // 只在 await 处交错；各服务的 inFlight / 429 退避 / 最短间隔照常按服务独立判断。
@@ -821,6 +856,16 @@ final class AppState {
                         generation: refreshGenerations[.opencodeGo, default: 0]
                     ) else { return }
                     await self.loadOpenCodeGoQuota(reason: reason)
+                }
+            }
+            if plan.refreshOpenKodo {
+                group.addTask { [weak self] in
+                    guard let self else { return }
+                    guard await self.isQuotaRefreshCurrent(
+                        for: .openKodo,
+                        generation: refreshGenerations[.openKodo, default: 0]
+                    ) else { return }
+                    await self.loadOpenKodoQuota(reason: reason)
                 }
             }
         }
@@ -2411,6 +2456,51 @@ final class AppState {
         saveQuotaCache()
     }
 
+    /// 只读环境变量、OpenKodo CLI 配置或 cc-bar 钥匙串里的手动 key。
+    /// key 变化（含启动时与缓存的账号键不一致）先清掉旧快照，避免新 key 显示旧额度。
+    func loadOpenKodo(allowDuringTermination: Bool = false) async {
+        guard !SettingsStore.shared.localOnlyMode else { return }
+        guard beginStateOperation(allowDuringTermination: allowDuringTermination) else { return }
+        defer { activeStateOperations -= 1 }
+        let pref = SettingsStore.shared.openKodoCredentialPreference
+        let next = await Task.detached(priority: .utility) {
+            OpenKodoAuth.load(preference: pref)
+        }.value
+
+        guard let next else {
+            openKodoAccount = nil
+            openKodoEmail = nil
+            openKodoError = "未检测到 OpenKodo API Key"
+            return
+        }
+
+        let changedFromRuntime = openKodoAccount.map { $0.apiKey != next.apiKey } ?? false
+        let changedFromCache: Bool = {
+            guard openKodoAccount == nil,
+                  let cachedID = quotaCache.openKodo?.accountID?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !cachedID.isEmpty
+            else { return false }
+            return cachedID != next.accountKey
+        }()
+        if changedFromRuntime || changedFromCache {
+            resetOpenKodoQuotaState()
+        }
+
+        openKodoAccount = next
+        if openKodoEmail == nil { openKodoEmail = next.email }
+        openKodoError = nil
+    }
+
+    private func resetOpenKodoQuotaState() {
+        openKodoQuota = nil
+        openKodoQuotaSource = nil
+        openKodoQuotaError = nil
+        openKodoEmail = nil
+        resetPrimaryQuotaRefreshState(.openKodo)
+        quotaCache.openKodo = nil
+        saveQuotaCache()
+    }
+
     private func loadCodexQuota(reason: QuotaRefreshReason) async {
         guard !SettingsStore.shared.isEffectiveLocalOnly(for: .codex) else { return }
         guard beginQuotaRefresh(.codex, reason: reason) else { return }
@@ -2794,6 +2884,58 @@ final class AppState {
         }
     }
 
+    private func loadOpenKodoQuota(reason: QuotaRefreshReason) async {
+        guard !SettingsStore.shared.isEffectiveLocalOnly(for: .openKodo) else { return }
+        guard beginQuotaRefresh(.openKodo, reason: reason) else { return }
+        let alertEntryVersion = primaryQuotaAlertVersion(for: .openKodo)
+        let alertSettingsVersion = SettingsStore.shared.quotaAlertRuntimeVersion
+        defer { openKodoRefreshState.inFlight = false }
+
+        guard let session = openKodoAccount else {
+            markQuotaFailure(.openKodo, noAccountMessage)
+            return
+        }
+
+        func apply(_ result: OpenKodoUsageResult) {
+            storeQuota(.openKodo, snapshot: result.snapshot, source: .api)
+            if let email = result.email, !email.isEmpty { openKodoEmail = email }
+            observePrimaryQuota(result.snapshot, settingsVersion: alertSettingsVersion)
+        }
+
+        let result = await OpenKodoQuotaClient.fetch(apiKey: session.apiKey)
+        guard primaryQuotaAlertVersion(for: .openKodo) == alertEntryVersion else { return }
+        switch result {
+        case .success(let usage):
+            apply(usage)
+        case .failure(let error):
+            // key 可能已在 CLI 配置或环境变量里更换，重读一次，变了才用新 key 重试。
+            let reload = await reloadCredentialAfterRejection(
+                error,
+                rejectedStatusCodes: [401, 403],
+                current: session,
+                key: \.apiKey,
+                reload: { await self.loadOpenKodo(); return self.openKodoAccount }
+            )
+            switch reload {
+            case .notRejected:
+                markQuotaFailure(.openKodo, error.userMessage, error: error)
+            case .unchanged:
+                guard primaryQuotaAlertVersion(for: .openKodo) == alertEntryVersion else { return }
+                markQuotaFailure(.openKodo, error.userMessage, error: error)
+            case .changed(let reloaded):
+                let retryEntryVersion = primaryQuotaAlertVersion(for: .openKodo)
+                let retry = await OpenKodoQuotaClient.fetch(apiKey: reloaded.apiKey)
+                guard primaryQuotaAlertVersion(for: .openKodo) == retryEntryVersion else { return }
+                switch retry {
+                case .success(let usage):
+                    apply(usage)
+                case .failure(let retryError):
+                    markQuotaFailure(.openKodo, retryError.userMessage, error: retryError)
+                }
+            }
+        }
+    }
+
     /// `reloadCredentialAfterRejection` 的结果。
     private enum CredentialReload<Credential> {
         /// 不是凭据被拒（状态码不符，或被代理 / 网关拦截），按普通失败处理。
@@ -2954,7 +3096,7 @@ final class AppState {
         case .antigravity:
             recordAntigravityQuotaHistory(snapshot: mergedSnapshot, sampledAt: updatedAt)
             usageService.refreshAntigravityTodayCost()
-        case .cursor, .commandCode, .opencodeGo:
+        case .cursor, .commandCode, .opencodeGo, .openKodo:
             break
         }
         let cycleApp: UsageApp?
@@ -2972,7 +3114,7 @@ final class AppState {
             cycleAccountKey = antigravityAccount == nil
                 ? nil
                 : QuotaHistoryAccountKey.antigravityPrimary(email: antigravityAccount?.email)
-        case .cursor, .commandCode, .opencodeGo:
+        case .cursor, .commandCode, .opencodeGo, .openKodo:
             cycleApp = nil
             cycleAccountKey = nil
         }
@@ -3006,6 +3148,8 @@ final class AppState {
             return commandCodeAccount?.accountKey
         case .opencodeGo:
             return opencodeGoAccount?.accountKey
+        case .openKodo:
+            return openKodoAccount?.accountKey
         }
     }
 
@@ -3111,6 +3255,14 @@ final class AppState {
             AppLog.info(.credentials, "opencode go source=\(c.source.rawValue)")
         } else {
             AppLog.info(.credentials, "opencode go not loaded: \(Redact.message(opencodeGoError))")
+        }
+        if let c = openKodoAccount {
+            AppLog.info(.credentials, """
+                openkodo source=\(c.source.rawValue) account=\(Redact.account(openKodoEmail ?? c.email)) \
+                plan=\(openKodoQuota?.planType ?? "—")
+                """)
+        } else {
+            AppLog.info(.credentials, "openkodo not loaded: \(Redact.message(openKodoError))")
         }
     }
 
@@ -3218,6 +3370,19 @@ final class AppState {
                 lines.append((
                     "opencodeGo", .warn,
                     "opencode go fetch failed: \(Redact.message(opencodeGoQuotaError ?? opencodeGoError))"
+                ))
+            }
+        }
+        if settings.isQuotaActive(for: .openKodo) {
+            if let q = openKodoQuota {
+                lines.append((
+                    "openKodo", .info,
+                    "openkodo source=\(openKodoQuotaSource?.rawValue ?? "—") plan=\(q.planType ?? "—") \(format(q))"
+                ))
+            } else {
+                lines.append((
+                    "openKodo", .warn,
+                    "openkodo fetch failed: \(Redact.message(openKodoQuotaError ?? openKodoError))"
                 ))
             }
         }

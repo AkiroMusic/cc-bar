@@ -30,6 +30,7 @@ struct SettingsRootView: View {
     @State private var showCodexResetCreditsSheet = false
     @State private var showCommandCodeSheet = false
     @State private var showOpenCodeGoSheet = false
+    @State private var showOpenKodoSheet = false
     @State private var isExportingDiagnostics = false
     @State private var diagnosticsMessage: String?
     @State private var diagnosticsMessageIsError = false
@@ -56,6 +57,9 @@ struct SettingsRootView: View {
         }
         .sheet(isPresented: $showOpenCodeGoSheet) {
             OpenCodeGoCredentialSheet()
+        }
+        .sheet(isPresented: $showOpenKodoSheet) {
+            OpenKodoCredentialSheet()
         }
         .sheet(isPresented: $showCodexResetCreditsSheet) {
             CodexResetCreditsSheet(
@@ -282,7 +286,8 @@ struct SettingsRootView: View {
                 onOpenAlertsSettings: { jump(to: .alerts, section: "alerts-main") },
                 onShowCodexResetCredits: { showCodexResetCreditsSheet = true },
                 onShowCommandCodeSheet: { showCommandCodeSheet = true },
-                onShowOpenCodeGoSheet: { showOpenCodeGoSheet = true }
+                onShowOpenCodeGoSheet: { showOpenCodeGoSheet = true },
+                onShowOpenKodoSheet: { showOpenKodoSheet = true }
             )
         case .display:
             SettingsDisplayView(
