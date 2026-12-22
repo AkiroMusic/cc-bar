@@ -96,6 +96,7 @@
 		49C1EE01000000000001AABB /* pi.svg in Resources */ = {isa = PBXBuildFile; fileRef = 49C1EE01000000000001AAAA /* pi.svg */; };
 		49C1EE02000000000001AABB /* opencode.svg in Resources */ = {isa = PBXBuildFile; fileRef = 49C1EE02000000000001AAAA /* opencode.svg */; };
 		49C1EE03000000000001AABB /* dsh.svg in Resources */ = {isa = PBXBuildFile; fileRef = 49C1EE03000000000001AAAA /* dsh.svg */; };
+		49C1EE04000000000001AABB /* ccbar.svg in Resources */ = {isa = PBXBuildFile; fileRef = 49C1EE04000000000001AAAA /* ccbar.svg */; };
 		49C1CC02000000000001AABB /* CommandCodeAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C1CC02000000000001AAAA /* CommandCodeAuth.swift */; };
 		49C1CC06000000000001AABB /* OpenCodeGoAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C1CC06000000000001AAAA /* OpenCodeGoAuth.swift */; };
 		49C5D11000000000001AABB /* ArenaLeaderboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C5D11000000000001AAAA /* ArenaLeaderboard.swift */; };
@@ -258,6 +259,7 @@
 		49C1EE01000000000001AAAA /* pi.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = pi.svg; sourceTree = "<group>"; };
 		49C1EE02000000000001AAAA /* opencode.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = opencode.svg; sourceTree = "<group>"; };
 		49C1EE03000000000001AAAA /* dsh.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = dsh.svg; sourceTree = "<group>"; };
+		49C1EE04000000000001AAAA /* ccbar.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = ccbar.svg; sourceTree = "<group>"; };
 		49C1CC02000000000001AAAA /* CommandCodeAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandCodeAuth.swift; sourceTree = "<group>"; };
 		49C1CC06000000000001AAAA /* OpenCodeGoAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenCodeGoAuth.swift; sourceTree = "<group>"; };
 		49C5D11000000000001AAAA /* ArenaLeaderboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArenaLeaderboard.swift; sourceTree = "<group>"; };
@@ -556,6 +558,7 @@
 				49C1EE01000000000001AAAA /* pi.svg */,
 				49C1EE02000000000001AAAA /* opencode.svg */,
 				49C1EE03000000000001AAAA /* dsh.svg */,
+				49C1EE04000000000001AAAA /* ccbar.svg */,
 			);
 			path = Logos;
 			sourceTree = "<group>";
@@ -837,6 +840,7 @@
 				49C1EE01000000000001AABB /* pi.svg in Resources */,
 				49C1EE02000000000001AABB /* opencode.svg in Resources */,
 				49C1EE03000000000001AABB /* dsh.svg in Resources */,
+				49C1EE04000000000001AABB /* ccbar.svg in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1175,7 +1179,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.80;
+				MARKETING_VERSION = 1.1.82;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nanvon.ccbar;
 				PRODUCT_NAME = CCBar;
 				REGISTER_APP_GROUPS = YES;
@@ -1209,7 +1213,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.80;
+				MARKETING_VERSION = 1.1.82;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nanvon.ccbar;
 				PRODUCT_NAME = CCBar;
 				REGISTER_APP_GROUPS = YES;

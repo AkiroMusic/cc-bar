@@ -1396,7 +1396,8 @@ struct StatsView: View {
             visibleApps: visibleUsageApps,
             highlightedPeriodStart: chartUsesContextWindow ? selectedPeriodStart : nil,
             conversationRevision: conversations.revision,
-            rankMetric: metric
+            rankMetric: metric,
+            groupProviders: MagpieGroupIndex.shared.providers(url: MagpieGroupIndex.defaultURL())
         )
         let apps = Set(visibleUsageApps.filter { serviceApp == nil || $0 == serviceApp })
         return overviewCache.model(

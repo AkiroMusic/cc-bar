@@ -174,6 +174,27 @@ cc-bar 查询额度、用量、订阅和价格数据时，遵守各服务官方�
 ### 本地日常调试
 在 Xcode 中打开 `ccbar.xcodeproj`，Scheme 选择 `ccbar`，目标设备选「My Mac」，按下 <kbd>⌘</kbd> + <kbd>R</kbd> 运行。工程默认 ad-hoc 签名；本机如需稳定的钥匙串授权（自签名身份），创建 gitignored 的 `LocalSigning.xcconfig` 覆盖签名身份即可，见 [docs/打包发布.md](docs/打包发布.md)。
 
+运行 Debug 版前，先从菜单栏退出 `/Applications/CCBar.app` 里的正式版。两者 bundle id 相同，同时运行会出现两个菜单栏图标，并共享同一份设置、日志与缓存。
+
+不想打开 Xcode 时，可以直接用命令行构建并运行 Debug 版：
+
+```bash
+xcodebuild -project ccbar.xcodeproj -scheme ccbar -configuration Debug -destination 'platform=macOS' build
+open -n "$(xcodebuild -project ccbar.xcodeproj -scheme ccbar -configuration Debug -destination 'platform=macOS' -showBuildSettings 2>/dev/null | awk -F ' = ' '/ BUILT_PRODUCTS_DIR = / {print $2; exit}')/CCBar.app"
+```
+
+重新运行前可先结束旧的 Debug 实例（不影响 `/Applications` 里的正式版）：
+
+```bash
+pkill -f 'DerivedData/.*/Build/Products/Debug/CCBar.app/Contents/MacOS/CCBar' || true
+```
+
+正式版如果还在运行，也可以先命令行退出：
+
+```bash
+pkill -f '^/Applications/CCBar\.app/Contents/MacOS/CCBar' || true
+```
+
 ### 打包正式 Release
 ```bash
 # 1. 确保命令行工具指向完整 Xcode (一次性)
